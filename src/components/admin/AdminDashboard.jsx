@@ -90,7 +90,7 @@ export default function AdminDashboard() {
 
         const mappedTickets = ticketsData.map(t => ({
           ...t,
-          openDate: t.open_date ? new Date(t.open_date).toISOString().split('T')[0] : '',
+          openDate: t.open_date ? new Date(t.open_date).toLocaleDateString('en-CA') : '',
           type: t.ticket_type,
         }));
 

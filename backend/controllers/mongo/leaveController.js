@@ -25,7 +25,7 @@ export const getLeaveBalance = async (req, res, next) => {
 // @access  Private
 export const applyLeave = async (req, res, next) => {
   try {
-    const { leaveType, fromDate, toDate, reason, halfDayPeriod } = req.body;
+    const { leaveType, fromDate, toDate, reason } = req.body;
 
     if (!leaveType || !fromDate || !toDate) {
       return res.status(400).json({ success: false, message: 'Leave type, from date, and to date are required' });
@@ -37,9 +37,6 @@ export const applyLeave = async (req, res, next) => {
 
     // HalfDay-specific validation
     if (leaveType === 'HalfDay') {
-      if (!halfDayPeriod || !['Morning', 'Afternoon'].includes(halfDayPeriod)) {
-        return res.status(400).json({ success: false, message: 'Half day period must be Morning or Afternoon' });
-      }
       if (fromDate !== toDate) {
         return res.status(400).json({ success: false, message: 'From date and To date must be the same for a half day leave' });
       }
@@ -105,7 +102,6 @@ export const applyLeave = async (req, res, next) => {
       toDate,
       totalDays,
       reason: reason || '',
-      halfDayPeriod: leaveType === 'HalfDay' ? halfDayPeriod : null,
     });
 
     res.status(201).json({
@@ -194,6 +190,15 @@ export const reviewLeave = async (req, res, next) => {
         credit.isUsed = true;
         credit.usedOnLeaveId = leave._id;
         await credit.save();
+      }
+    }
+
+    // Deduct from paid leaves balance for standard leave types
+    if (status === 'Approved' && ['Planned', 'Sick', 'HalfDay'].includes(leave.leaveType)) {
+      const user = await User.findById(leave.userId);
+      if (user) {
+        user.paidLeaves = (user.paidLeaves ?? 12) - leave.totalDays;
+        await user.save();
       }
     }
 

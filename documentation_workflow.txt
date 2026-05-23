@@ -1,0 +1,217 @@
+================================================================================
+TTL SUPPORT TOOL - COMPLETE DOCUMENTATION & WORKFLOW GUIDE
+================================================================================
+
+This document serves as a comprehensive guide for managing, understanding, and handing over the TTL Support Tool. It covers the complete application workflow, component details, administrative privileges, and the underlying technology stack.
+
+--------------------------------------------------------------------------------
+1. TECHNOLOGY STACK
+--------------------------------------------------------------------------------
+The application is built using a modern full-stack JavaScript architecture.
+
+FRONTEND:
+- React.js (via Vite for fast bundling and development)
+- Tailwind CSS (for styling and responsive design)
+- Lucide React (for iconography)
+- Recharts (for data visualization on dashboards)
+- React Router (for navigation)
+- Date-fns & React-Datepicker (for date manipulation and UI)
+
+BACKEND:
+- Node.js with Express.js (RESTful API framework)
+- MySQL (Primary relational database for Users, Tickets, Reimbursements)
+- MongoDB (NoSQL database for Attendance, Worklogs, Leaves, Comp-offs)
+- JWT (JSON Web Tokens) & bcrypt (for secure authentication)
+- EmailJS (for email notifications)
+- Multer (for handling file uploads)
+
+--------------------------------------------------------------------------------
+2. ENVIRONMENT CONFIGURATION (.env)
+--------------------------------------------------------------------------------
+The tool requires environment variables to connect to databases and third-party services.
+
+IMPORTANT SECURITY NOTE: 
+Currently, the frontend `.env` file (located in the root directory) contains backend credentials (such as Database details, Google Drive Folder IDs, Email settings, and WhatsApp tokens). 
+
+In a standard Vite/React architecture, only variables prefixed with `VITE_` are exposed to the browser. Since the database credentials (e.g., `DB_PASSWORD`) do not have the `VITE_` prefix, Vite will successfully prevent them from being bundled into the client-side code. However, storing backend secrets in the frontend directory is an architectural anti-pattern and can lead to accidental exposure during code sharing or deployments. It is highly recommended to strictly separate backend secrets into the `backend/.env` file in future iterations.
+
+--- BACKEND (.env) ---
+Location: backend/.env
+Contains critical server-side secrets and database connections:
+- MySQL Credentials (DB_HOST, DB_PORT, etc.): Used as the primary relational database for Users, Tickets, and Reimbursements.
+- MongoDB Connection (MONGO_URI): Used as the NoSQL database for Attendance, Worklogs, Leaves, and Comp-offs.
+- JWT_SECRET: Secret key used to sign and verify JSON Web Tokens for authentication.
+- Google Drive Configuration: File paths to service account credentials and specific Folder IDs (Tickets, Attendance, Sales) for cloud storage.
+- Communication Tokens: Email credentials (EMAIL_USER, EMAIL_PASS) and WhatsApp API tokens for system-generated alerts.
+
+(Paste your backend credentials replacing the placeholder below)
+[PASTE_BACKEND_ENV_HERE]
+
+
+--- FRONTEND (.env) ---
+Location: .env (Root directory)
+Contains client-side configuration and (currently) duplicated backend secrets:
+- Vite API URL (VITE_API_URL): Points the frontend to the backend server.
+- EmailJS Keys (VITE_EMAILJS_*): Used to send template-based emails directly from the frontend.
+- Super Admin Access (VITE_SUPER_ADMIN_EMAIL): Comma-separated list of emails that are granted ultimate admin rights.
+- Customer Drive Folders (GOOGLE_DRIVE_FOLDER_ID_*): Specific Google Drive folder IDs mapped to different clients/customers.
+- Duplicated Backend Secrets: DB credentials, WhatsApp tokens, and Email credentials.
+
+(Paste your frontend credentials replacing the placeholder below)
+[PASTE_FRONTEND_ENV_HERE]
+
+--------------------------------------------------------------------------------
+3. AUTHENTICATION & USER MANAGEMENT
+--------------------------------------------------------------------------------
+
+SIGN IN:
+- All users (Engineers, Sales, Admins) log in via the main Login Page using their email and password.
+- Upon successful login, a JWT token is generated and stored in local storage, along with user details (Role, Email, Name, ID).
+
+FORGOT PASSWORD:
+- Available on the login screen. Users can request a password reset link, which is securely emailed to them via the EmailJS integration.
+
+SIGN UP / USER CREATION:
+- Self-registration is DISABLED for security.
+- ONLY Super Admins/Managers can create new user accounts.
+- This is managed via the "Team Management -> Employee Management" section in the Admin Dashboard.
+- When an admin creates a user, they assign the specific role (Engineer, Admin, or Sales).
+
+ROLES & PRIVILEGES:
+1. Engineer: Standard user. Can view assigned tickets, mark attendance, log daily work, apply for leaves, and submit expense claims.
+2. Sales: Specialized role for managing sales opportunities and pipelines. The sales workflow is entirely self-service (Admin/Sales Approval has been removed to prevent bottlenecks).
+3. Admin: Elevated privileges. Can view ALL tickets, manage users, approve/reject requests (leaves, comp-offs, reimbursements, ticket access), and view global statistics.
+4. Super Admin: Ultimate privileges. Restricted strictly to specific top-level users (e.g., Ram Balaji, as defined by VITE_SUPER_ADMIN_EMAIL in the frontend .env). 
+   - Super Admins have unrestricted access to all modules. 
+   - They are the only users authorized to view and approve Expense/Reimbursement Claims globally.
+   - They possess the exclusive right to permanently hard-delete tickets from the database.
+   - They can override standard workflow restrictions (e.g., viewing all restricted sales opportunities regardless of role).
+   - They have full, unhindered visibility into every employee's daily worklogs, profiles, and attendance data.
+
+--------------------------------------------------------------------------------
+4. MODULES & COMPONENTS BREAKDOWN
+--------------------------------------------------------------------------------
+
+A. DASHBOARDS
+- Engineer Dashboard: 
+  - Shows tickets assigned specifically to the logged-in engineer.
+  - Displays quick metrics (Open tickets, Pending actions).
+  
+- Admin Dashboard:
+  - The central command center for managers.
+  - Overview Tab: Displays graphical charts (Tickets by Severity, Tickets by Status), total global tickets, and an advanced filtering system (by Customer, Product, Engineer, Date range). Allows exporting data to CSV.
+  - Approvals Tab: A dropdown interface to handle pending requests across the system:
+    - Ticket Requests: Approve/Reject requests from engineers asking for access to specific restricted tickets.
+    - Leave Approvals: Approve/Reject employee leave requests.
+    - Attendance Approvals: Approve/Reject regularization requests (when an employee forgets to punch in/out).
+    - Reimbursement Approvals: Review and approve expense claims.
+
+- Sales Dashboard (Sales only):
+  - Overview of the sales pipeline, lead statuses, and opportunity tracking.
+  - Sales Opportunity View: Allows creating and moving leads through 7 pipeline stages without mandatory approval blocks (fully self-service).
+
+B. TICKET MANAGEMENT
+- Create Ticket:
+  - A comprehensive form to log new customer issues.
+  - Fields include Ticket Type, Technology Domain, Severity, Customer details, Issue Subject/Description, and attachments.
+  - Note: If "Internal" ticket type is selected, certain strict validation rules are bypassed.
+  
+- Ticket Details View:
+  - A dedicated page to view the history and status of a specific ticket.
+  - Engineers can add comments, update the status (e.g., to "In Progress" or "Closed"), and upload files.
+  - Ticket Type and Technology Domain are editable from this view to ensure data precision.
+  - Closing a ticket requires a "Resolution Provided" comment.
+
+C. ATTENDANCE & WORKLOGS (Employee Dashboard - Attendance section)
+- Daily Entry (Punch Clock):
+  - Users must "Punch In" at the start of their day (selecting their work location: Office, WFH, Client).
+  - A real-time timer tracks their active hours.
+  - Users must "Punch Out" at the end of the day. A modal reminds them to close tickets and submit worklogs.
+  
+- Daily Entry (Worklog Form):
+  - Throughout the day, employees log their specific activities (from-time, to-time, ticket ID, customer, activity description).
+  
+- My Activity (Worklog History):
+  - Displays a historical table of all logged activities.
+  - EDIT PRIVILEGE: Employees can edit their worklogs ONLY on the same day they were created (checked against Indian Standard Time - IST). This allows correcting mistakes while maintaining historical integrity.
+
+- Calendar View:
+  - A visual calendar showing present/absent status and logged hours for the month.
+
+- Regularize:
+  - If an employee forgets to punch in or out, they use this form to request a manual correction, which goes to the Admin for approval.
+
+D. LEAVE & HOLIDAY MANAGEMENT
+- Apply Leave:
+  - Employees select dates and leave types (Full day / Half day) and submit for admin approval.
+  
+- My Leaves:
+  - Shows the status of past leave requests and remaining leave balances.
+  
+- Comp Off / Apply Comp Off:
+  - Employees who work on holidays/weekends can request compensatory time off. The flow is streamlined: approved requests directly increment the paid leave balance.
+  
+- Holiday Calendar:
+  - A global view of company-wide holidays. Admins can add/edit/delete holidays from here.
+
+E. EXPENSE CLAIMS (Reimbursement)
+- Create Claim:
+  - Employees submit expenses (e.g., Travel, Meals). If "Travel" is selected, a "Mode of Transport" dropdown appears.
+  - Claims are locked from submission on normal days and are ONLY unlocked from the 28th to the last day of each month.
+  - Claims go to the Admin Dashboard for approval.
+
+F. KNOWLEDGE BASE
+- Process Overview & References:
+  - Static pages containing company Standard Operating Procedures (SOPs), flowcharts, and helpful links for engineers.
+
+G. USER PROFILE & SETTINGS
+- Profile Update:
+  - Every employee has access to their personal profile settings.
+  - They can update their full name, phone number, home address, Aadhar number, PAN number, blood group, emergency contact details, and profile picture.
+  - Employees can also change their password securely from this section.
+
+H. TEAM & RESOURCE MANAGEMENT (Admin Only)
+- Employee Management:
+  - Admins can create new user accounts, assign roles (Admin, Engineer, Sales), edit employee profiles, and reset passwords if an employee is locked out.
+- Customer Management:
+  - Admins can add new clients, edit existing customer details, and map specific Customer Serial Numbers to them.
+- Asset Management:
+  - A centralized tracker for company assets (laptops, phones, etc.) assigned to employees.
+
+I. SYSTEM UI & GLOBAL FEATURES
+- Dynamic Sidebar & Routing:
+  - The application sidebar automatically adjusts based on the logged-in user's role. Engineers only see their relevant tabs, while Admins see management tools.
+- Dark / Light Mode:
+  - Users can toggle between standard light mode and a specialized "ServiceNow Dark" mode using the toggle at the bottom of the sidebar. User preference is saved automatically.
+- Data Exporting (CSV):
+  - Admins can export global attendance records, employee-specific worklogs, and complete filtered lists of tickets directly to CSV format for external reporting and auditing.
+- Automated Email Notifications (EmailJS):
+  - The system automatically sends stylized emails to customers when a ticket is created or resolved, and to employees when password resets are requested.
+
+--------------------------------------------------------------------------------
+5. ADMINISTRATOR PRIVILEGES & LOCATIONS
+--------------------------------------------------------------------------------
+
+As an Admin or Manager, you have full control over the system. Here is where you find your tools:
+
+1. Team Management (Sidebar menu):
+   - Employee Management: Create new users, reset passwords, edit profiles.
+   - Customer Management: Add/Edit customer details and serial numbers.
+   - Asset Management: Track company assets.
+   - Holiday Management: Define the company calendar.
+
+2. Approvals (Admin Dashboard -> Approvals Tab):
+   - This is your daily inbox. Check this section to approve Leaves, Comp-offs, Regularizations, and Expense Claims.
+
+3. Ticket Oversight (Admin Dashboard -> Overview Tab):
+   - Use the filter bar to monitor how many tickets are open for a specific customer or assigned to a specific engineer.
+   - Use the "Export CSV" button to generate reports for management meetings.
+   - You have the right to completely DELETE tickets if they are spam or created by mistake (Engineers cannot delete tickets).
+
+4. Global Visibility:
+   - You can click on any employee's worklog or profile to see their specific activity and hours logged.
+
+--------------------------------------------------------------------------------
+CONCLUSION
+--------------------------------------------------------------------------------
+The TTL Support Tool is designed to be a self-contained ecosystem for IT Support and Operations. By enforcing role-based access, managers can maintain strict oversight through the Admin Dashboard, while engineers and sales teams are empowered with streamlined, self-service workflows to handle their daily tasks without unnecessary bottlenecks.

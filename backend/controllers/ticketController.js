@@ -65,9 +65,48 @@ export const createTicket = async (req, res) => {
     );
     const createdByName = creator.length ? creator[0].name : "System";
 
+    // Use server's current time as the authoritative creation timestamp.
+    // This avoids all client-side timezone/date-only conversion issues.
+    const serverNow = new Date();
+
+    // Only honor client's open_date if it's explicitly a PAST date (different day).
+    // For today or missing/invalid, use current server time.
+    let formattedOpenDate = serverNow;
+    if (open_date) {
+      const clientDateStr = String(open_date).trim();
+      // Extract just the date part from whatever format was sent
+      let clientDateOnly;
+      if (clientDateStr.includes('T')) {
+        clientDateOnly = clientDateStr.split('T')[0]; // ISO format
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(clientDateStr)) {
+        clientDateOnly = clientDateStr; // Date-only format
+      } else {
+        clientDateOnly = null; // Unknown format, use server time
+      }
+
+      if (clientDateOnly) {
+        const serverDateOnly = `${serverNow.getFullYear()}-${String(serverNow.getMonth() + 1).padStart(2, '0')}-${String(serverNow.getDate()).padStart(2, '0')}`;
+        // Convert server date to UTC date string for comparison too
+        const serverUTCDateOnly = serverNow.toISOString().split('T')[0];
+        
+        if (clientDateOnly !== serverDateOnly && clientDateOnly !== serverUTCDateOnly) {
+          // Client explicitly picked a different (past) date — honor it but use current time-of-day
+          const [y, m, d] = clientDateOnly.split('-').map(Number);
+          formattedOpenDate = new Date(Date.UTC(y, m - 1, d, serverNow.getUTCHours(), serverNow.getUTCMinutes(), serverNow.getUTCSeconds()));
+        }
+        // else: same day as server → use serverNow (already set)
+      }
+    }
+
+    // Format Date object to IST string for console logs
+    const toISTString = (date) => {
+        const istOffset = 5.5 * 60 * 60 * 1000;
+        return new Date(date.getTime() + istOffset).toISOString().slice(0, 19).replace('T', ' ');
+    };
+
     const initialTimeline = [
       {
-        date: (open_date ? new Date(open_date) : new Date()).toISOString(),
+        date: formattedOpenDate.toISOString(),
         event: "Ticket created",
         user: createdByName,
         type: "create"
@@ -102,18 +141,6 @@ export const createTicket = async (req, res) => {
     }
 
     const ticketNumber = `${prefix}${String(nextSeq).padStart(4, '0')}`;
-
-    // Fix: Ensure open_date is in valid MySQL DATETIME format (YYYY-MM-DD HH:MM:SS)
-    // If open_date is ISO string (2025-02-07T10:00:00.000Z), slice it.
-    // If it is just Date (YYYY-MM-DD), append time.
-    let formattedOpenDate = open_date ? new Date(open_date) : new Date();
-    if (isNaN(formattedOpenDate.getTime())) {
-        formattedOpenDate = new Date();
-    }
-    // Convert to MySQL format
-    const toMySQLDate = (date) => {
-        return date.toISOString().slice(0, 19).replace('T', ' ');
-    };
     
     // Ensure created_by is valid (handle potential empty string)
     const creatorId = created_by && created_by !== "undefined" && created_by !== "null" ? created_by : null;
@@ -127,6 +154,8 @@ export const createTicket = async (req, res) => {
         finalPhone = u[0].phone || "";
       }
     }
+
+    console.log(`[Ticket Create] open_date received: "${open_date}", using: "${toISTString(formattedOpenDate)}" (IST)`);
 
     const [result] = await db.query(
       `INSERT INTO tickets (
@@ -145,7 +174,7 @@ export const createTicket = async (req, res) => {
         assigned_engineer, finalPhone, finalEmail,
         issue_subject, issue_description, oem_tac_involved, tac_case_number,
         engineer_remarks, problem_resolution, reference_url,
-        toMySQLDate(formattedOpenDate), close_date || null, creatorId, JSON.stringify(initialTimeline)
+        formattedOpenDate, close_date ? new Date(close_date) : null, creatorId, JSON.stringify(initialTimeline)
       ]
     );
 
@@ -275,10 +304,14 @@ export const getTickets = async (req, res) => {
       }
       
       let openDate = ticket.open_date;
-      if (openDate && !(openDate instanceof Date)) {
-        openDate = new Date(openDate).toISOString().split('T')[0];
-      } else if (openDate instanceof Date) {
-        openDate = openDate.toISOString().split('T')[0];
+      if (openDate) {
+        const d = new Date(openDate);
+        if (!isNaN(d.getTime())) {
+          const istOffset = 5.5 * 60 * 60 * 1000;
+          openDate = new Date(d.getTime() + istOffset).toISOString().split('T')[0];
+        } else {
+          openDate = null;
+        }
       }
       
       return {
@@ -332,18 +365,20 @@ export const getTicketById = async (req, res) => {
 
     // Debug log removed
 
-    // Ensure dates are ISO strings for frontend consistency
-    if (ticket.open_date && !(ticket.open_date instanceof Date)) {
-      ticket.open_date = new Date(ticket.open_date).toISOString();
-    } else if (ticket.open_date instanceof Date) {
-      ticket.open_date = ticket.open_date.toISOString();
-    }
-    
-    if (ticket.close_date && !(ticket.close_date instanceof Date)) {
-      ticket.close_date = new Date(ticket.close_date).toISOString();
-    } else if (ticket.close_date instanceof Date) {
-      ticket.close_date = ticket.close_date.toISOString();
-    }
+    // Ensure dates are ISO strings for frontend consistency.
+    // MySQL DATETIME strings like "2026-05-22 10:39:50" are stored as UTC,
+    // so we must parse them as UTC (append 'Z') to avoid local-time misinterpretation.
+    const toISOSafe = (val) => {
+      if (!val) return null;
+      if (val instanceof Date) return val.toISOString();
+      const s = String(val).trim();
+      // If already ISO format with timezone, parse directly
+      if (s.includes('T')) return new Date(s).toISOString();
+      // MySQL DATETIME format "YYYY-MM-DD HH:MM:SS" — treat as IST (+05:30)
+      return new Date(s.replace(' ', 'T') + '+05:30').toISOString();
+    };
+    ticket.open_date = toISOSafe(ticket.open_date);
+    ticket.close_date = toISOSafe(ticket.close_date);
 
     res.json({
       ticket,
@@ -384,20 +419,17 @@ export const updateTicket = async (req, res) => {
       params.push(typeof timeline === 'string' ? timeline : JSON.stringify(timeline));
     }
 
-    // Fix: If status is Closed, ensure close_date is set.
-    // Use provided close_date (UTC) if available to avoid DB server timezone issues with NOW()
     if (status === 'Closed') {
-       if (close_date) {
-           const d = new Date(close_date);
-           const validDate = isNaN(d.getTime()) ? new Date() : d;
-           const mysqlDate = validDate.toISOString().slice(0, 19).replace('T', ' ');
-           query += `, close_date = ?`;
-           params.push(mysqlDate);
-       } else {
-           query += `, close_date = IFNULL(close_date, NOW())`;
-       }
+        if (close_date) {
+            const d = new Date(close_date);
+            const validDate = isNaN(d.getTime()) ? new Date() : d;
+            query += `, close_date = ?`;
+            params.push(validDate);
+        } else {
+            query += `, close_date = IFNULL(close_date, NOW())`;
+        }
     } else {
-       query += `, close_date = NULL`;
+        query += `, close_date = NULL`;
     }
 
     // Safely map identifier to primary key integer to resolve TTL string vs ID mismatch

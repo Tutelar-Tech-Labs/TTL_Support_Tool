@@ -52,7 +52,7 @@ export default function EngineerDashboard() {
         // Map API response to UI model
         const mappedTickets = data.map(t => ({
           ...t,
-          openDate: t.open_date ? new Date(t.open_date).toISOString().split('T')[0] : '',
+          openDate: t.open_date ? new Date(t.open_date).toLocaleDateString('en-CA') : '',
           assignedEngineer: t.assigned_engineer
         }));
         setTickets(mappedTickets);

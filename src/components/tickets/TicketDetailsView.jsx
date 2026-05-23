@@ -7,6 +7,7 @@ import {
   StickyNote, CheckCircle, MessageSquare, Power, Trophy
 } from "lucide-react";
 import EngineerLayout from "../common/EngineerLayout";
+import TimeInput from '../common/TimeInput';
 import { getTimestamp, formatDuration } from "../../utils/time";
 import { employeeAPI } from "../../modules/attendance/api/employee";
 
@@ -1688,22 +1689,16 @@ export default function TicketDetailsView() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">From</label>
-                  <input
-                    type="time"
-                    required
+                  <TimeInput
                     value={worklogForm.fromTime}
-                    onChange={(e) => setWorklogForm({ ...worklogForm, fromTime: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-gray-50 dark:bg-servicenow-dark border border-gray-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none dark:text-white"
+                    onChange={(val) => setWorklogForm({ ...worklogForm, fromTime: val })}
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">To</label>
-                  <input
-                    type="time"
-                    required
+                  <TimeInput
                     value={worklogForm.toTime}
-                    onChange={(e) => setWorklogForm({ ...worklogForm, toTime: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-gray-50 dark:bg-servicenow-dark border border-gray-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none dark:text-white"
+                    onChange={(val) => setWorklogForm({ ...worklogForm, toTime: val })}
                   />
                 </div>
               </div>

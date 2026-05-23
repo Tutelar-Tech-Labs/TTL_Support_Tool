@@ -24,9 +24,9 @@ export const getTimestamp = (dateStr) => {
     }
 
     // 2. MySQL DATETIME strings (e.g., 2025-02-07 10:00:00)
-    // We treat these as UTC because that's what our backend stores (via toISOString + replace)
+    // We treat these as IST (Asia/Kolkata) because that's what our backend stores (via connection timezone '+05:30')
     if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(s)) {
-      const d = new Date(s.replace(' ', 'T') + 'Z');
+      const d = new Date(s.replace(' ', 'T') + '+05:30');
       const t = d.getTime();
       if (!isNaN(t)) return t;
     }

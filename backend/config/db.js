@@ -19,7 +19,7 @@ const dbConfig = {
   connectionLimit: 10,
   queueLimit: 0,
   connectTimeout: 20000,
-  acquireTimeout: 20000,
+  timezone: '+05:30', // Ensure DATETIME values are treated as IST consistently
 };
 
 console.log(`[DB] Connecting to ${dbConfig.host}:${dbConfig.port} as ${dbConfig.user} (DB: ${dbConfig.database})`);
