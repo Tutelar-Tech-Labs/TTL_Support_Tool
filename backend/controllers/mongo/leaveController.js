@@ -211,3 +211,25 @@ export const reviewLeave = async (req, res, next) => {
     next(error);
   }
 };
+
+// @desc    Get all upcoming absences (approved leaves for all employees)
+// @route   GET /api/leave/upcoming-absences
+// @access  Private
+export const getUpcomingAbsences = async (req, res, next) => {
+  try {
+    const todayStr = new Date().toISOString().split('T')[0];
+    const leaves = await Leave.find({
+      status: 'Approved',
+      toDate: { $gte: todayStr }
+    })
+    .populate('userId', 'fullName email employeeId profilePicture')
+    .sort({ fromDate: 1 });
+
+    res.status(200).json({
+      success: true,
+      data: { leaves }
+    });
+  } catch (error) {
+    next(error);
+  }
+};

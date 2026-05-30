@@ -7,6 +7,10 @@ import { useAuth } from '../hooks/useAuth';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Loading from '../components/ui/Loading';
+import FullCalendar from '@fullcalendar/react';
+import dayGridPlugin from '@fullcalendar/daygrid';
+import interactionPlugin from '@fullcalendar/interaction';
+import { holidayAPI } from '../api/holiday';
 
 const ALERT_ADMIN_EMAIL = 'rambalaji@tutelartechlabs.com';
 
@@ -168,6 +172,24 @@ const AdminDashboard = () => {
   const [startDate, setStartDate] = useState(format(subDays(new Date(), 1), 'yyyy-MM-dd'));
   const [endDate, setEndDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [isDownloading, setIsDownloading] = useState(false);
+  const [showActiveModal, setShowActiveModal] = useState(false);
+  const [showHolidayModal, setShowHolidayModal] = useState(false);
+  const [holidays, setHolidays] = useState([]);
+
+  useEffect(() => {
+    if (showHolidayModal) {
+      loadHolidaysForModal();
+    }
+  }, [showHolidayModal]);
+
+  const loadHolidaysForModal = async () => {
+    try {
+      const response = await holidayAPI.getHolidays(new Date().getFullYear().toString());
+      setHolidays(response.data.holidays || []);
+    } catch (error) {
+      console.error('Failed to load holidays:', error);
+    }
+  };
 
   useEffect(() => {
     loadEmployees();
@@ -275,7 +297,7 @@ const AdminDashboard = () => {
             </div>
           </Card>
 
-          <Card className="bg-gradient-to-br from-green-500 to-green-600 text-white">
+          <Card onClick={() => setShowActiveModal(true)} className="bg-gradient-to-br from-green-500 to-green-600 text-white cursor-pointer hover:scale-[1.02] transition-transform">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-green-100 mb-1">Active Today</p>
@@ -289,7 +311,7 @@ const AdminDashboard = () => {
             </div>
           </Card>
 
-          <Card className="bg-gradient-to-br from-purple-500 to-purple-600 text-white">
+          <Card onClick={() => setShowHolidayModal(true)} className="bg-gradient-to-br from-purple-500 to-purple-600 text-white cursor-pointer hover:scale-[1.02] transition-transform">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-purple-100 mb-1">Upcoming Holidays</p>
@@ -539,6 +561,129 @@ const AdminDashboard = () => {
           )}
         </Card>
       </div>
+
+      {/* Active Employees Modal */}
+      {showActiveModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-servicenow-light rounded-2xl shadow-2xl border border-slate-100 dark:border-slate-800 w-full max-w-lg overflow-hidden animate-fade-in">
+            <div className="bg-gradient-to-r from-green-600 to-emerald-600 px-6 py-5 flex justify-between items-center">
+              <div>
+                <h3 className="text-white font-bold text-lg">Active Employees Today</h3>
+                <p className="text-white/80 text-xs mt-0.5">Currently marked present ({stats.activeTodayEmployees?.length || 0})</p>
+              </div>
+              <button onClick={() => setShowActiveModal(false)} className="text-white/80 hover:text-white text-xl leading-none font-bold">✕</button>
+            </div>
+            
+            <div className="p-6 max-h-[350px] overflow-y-auto custom-scrollbar space-y-3">
+              {!stats.activeTodayEmployees || stats.activeTodayEmployees.length === 0 ? (
+                <p className="text-center text-dark-500 py-6">No employees active today yet.</p>
+              ) : (
+                stats.activeTodayEmployees.map((emp) => (
+                  <div key={emp.id} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-servicenow-dark border border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-full bg-gradient-to-r from-primary-600 to-purple-600 flex items-center justify-center text-white text-sm font-bold overflow-hidden shadow-sm">
+                        {emp.profilePicture ? (
+                          <img src={emp.profilePicture} alt={emp.fullName} className="w-full h-full object-cover" />
+                        ) : (
+                          emp.fullName.charAt(0)
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold text-dark-900 dark:text-white leading-tight">{emp.fullName}</p>
+                        <p className="text-xs text-dark-500 font-mono mt-0.5">{emp.employeeId}</p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-semibold bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300 px-2.5 py-1 rounded-full">
+                      📍 {emp.workLocation}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="bg-slate-50 dark:bg-servicenow-dark px-6 py-4 flex justify-end border-t border-slate-100 dark:border-slate-800">
+              <Button onClick={() => setShowActiveModal(false)} variant="secondary">
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Holiday Calendar Modal */}
+      {showHolidayModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-servicenow-light rounded-2xl shadow-2xl border border-slate-100 dark:border-slate-800 w-full max-w-2xl overflow-hidden animate-fade-in">
+            <div className="bg-gradient-to-r from-purple-600 to-indigo-600 px-6 py-5 flex justify-between items-center">
+              <div>
+                <h3 className="text-white font-bold text-lg">Upcoming Holidays</h3>
+                <p className="text-white/80 text-xs mt-0.5">Calendar view of all company holidays</p>
+              </div>
+              <button onClick={() => setShowHolidayModal(false)} className="text-white/80 hover:text-white text-xl leading-none font-bold">✕</button>
+            </div>
+            
+            <div className="p-6 overflow-y-auto max-h-[450px] custom-scrollbar">
+              <div className="calendar-container">
+                <style>{`
+                  .modal-calendar .fc-event {
+                    font-size: 0.75rem;
+                    padding: 1px 3px;
+                    border-radius: 4px;
+                    font-weight: 500;
+                    cursor: default;
+                  }
+                  .modal-calendar .fc-header-toolbar {
+                    margin-bottom: 1rem !important;
+                    font-size: 0.85rem;
+                  }
+                `}</style>
+                <div className="modal-calendar">
+                  <FullCalendar
+                    plugins={[dayGridPlugin, interactionPlugin]}
+                    initialView="dayGridMonth"
+                    events={holidays.map(h => ({
+                      id: h._id,
+                      title: `🎉 ${h.title}`,
+                      date: h.date,
+                      backgroundColor: h.type === 'National' ? '#ef4444' : (h.type === 'Regional' ? '#f59e0b' : '#3b82f6'),
+                      borderColor: h.type === 'National' ? '#dc2626' : (h.type === 'Regional' ? '#d97706' : '#2563eb'),
+                      textColor: '#ffffff',
+                      display: 'block'
+                    }))}
+                    headerToolbar={{
+                      left: 'prev,next',
+                      center: 'title',
+                      right: 'today',
+                    }}
+                    height="auto"
+                  />
+                </div>
+              </div>
+              
+              <div className="mt-4 flex gap-4 text-xs justify-center border-t border-slate-100 dark:border-slate-800 pt-3">
+                <div className="flex items-center gap-1.5">
+                  <div className="w-3 h-3 bg-red-500 rounded"></div>
+                  <span className="text-dark-600 dark:text-slate-300">National</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <div className="w-3 h-3 bg-amber-500 rounded"></div>
+                  <span className="text-dark-600 dark:text-slate-300">Regional</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <div className="w-3 h-3 bg-blue-500 rounded"></div>
+                  <span className="text-dark-600 dark:text-slate-300">Company</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 dark:bg-servicenow-dark px-6 py-4 flex justify-end border-t border-slate-100 dark:border-slate-800">
+              <Button onClick={() => setShowHolidayModal(false)} variant="secondary">
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

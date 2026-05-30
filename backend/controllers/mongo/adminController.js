@@ -372,7 +372,20 @@ export const getDashboardStats = async (req, res, next) => {
 
     // 2. Active Today
     const today = getISTDateString();
-    const activeToday = await Attendance.countDocuments({ date: today });
+    const activeTodayRecords = await Attendance.find({ date: today }).populate('userId', 'fullName employeeId profilePicture');
+    const activeToday = activeTodayRecords.length;
+    const activeTodayEmployees = activeTodayRecords.map(r => {
+      if (r.userId) {
+        return {
+          id: r.userId._id,
+          fullName: r.userId.fullName,
+          employeeId: r.userId.employeeId,
+          profilePicture: r.userId.profilePicture,
+          workLocation: r.workLocation
+        };
+      }
+      return null;
+    }).filter(Boolean);
 
     // 3. Pending Approvals
     const pendingLeaves = await Leave.countDocuments({ status: 'Pending' });
@@ -425,6 +438,7 @@ export const getDashboardStats = async (req, res, next) => {
       data: {
         totalEmployees,
         activeToday,
+        activeTodayEmployees,
         pendingLeaves,
         pendingCompOff,
         upcomingHolidays,

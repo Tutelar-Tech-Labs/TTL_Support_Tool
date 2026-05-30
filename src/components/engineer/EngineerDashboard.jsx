@@ -21,6 +21,40 @@ import {
   CartesianGrid,
 } from "recharts";
 
+// Helper to format values consistently, converting to Title Case for purely lowercase entries
+// but preserving mixed-case/acronyms.
+const formatFilterName = (str) => {
+  if (!str) return '';
+  const trimmed = str.trim();
+  const acronyms = ['TTL', 'NGFW', 'SOC', 'UAT', 'BCP', 'OEM', 'TAC', 'EDR', 'XDR', 'SIEM', 'SOAR', 'ASM', 'TIM', 'CSPM', 'CWP', 'CIEM', 'IAC', 'SASE', 'CASB'];
+  if (acronyms.includes(trimmed.toUpperCase())) {
+    return trimmed.toUpperCase();
+  }
+  if (trimmed === trimmed.toLowerCase()) {
+    return trimmed
+      .split(' ')
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  }
+  return trimmed;
+};
+
+// Helper to extract unique values case-insensitively
+const getUniqueFilterValues = (arr) => {
+  const seen = new Set();
+  const unique = [];
+  arr.forEach(val => {
+    if (!val) return;
+    const formatted = formatFilterName(val);
+    const lower = formatted.toLowerCase();
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      unique.push(formatted);
+    }
+  });
+  return unique.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+};
+
 export default function EngineerDashboard() {
   const navigate = useNavigate();
   const { theme } = useTheme();
@@ -130,15 +164,18 @@ export default function EngineerDashboard() {
   const otherTickets = tickets.filter(t => t.assignedEngineer !== userName);
 
   // Unique lists for filter dropdowns (from my tickets)
-  const uniqueCustomers = ['All', ...new Set(myTickets.map(t => t.customer).filter(Boolean))];
-  const uniqueProducts = ['All', ...new Set(myTickets.map(t => t.product).filter(Boolean))];
-  const uniqueStatuses = ['All', ...new Set(myTickets.map(t => t.status).filter(Boolean))];
+  const uniqueCustomers = ['All', ...getUniqueFilterValues(myTickets.map(t => t.customer))];
+  const uniqueProducts = ['All', ...getUniqueFilterValues(myTickets.map(t => t.product))];
+  const uniqueStatuses = ['All', ...getUniqueFilterValues(myTickets.map(t => t.status))];
 
   // Apply filter to my tickets
   const filteredMyTickets = myTickets.filter(t => {
-    const matchCustomer = filterCustomer === 'All' || t.customer === filterCustomer;
-    const matchProduct = filterProduct === 'All' || t.product === filterProduct;
-    const matchStatus = filterStatus === 'All' || t.status === filterStatus;
+    const matchCustomer = filterCustomer === 'All' || 
+      (t.customer && formatFilterName(t.customer).toLowerCase() === filterCustomer.toLowerCase());
+    const matchProduct = filterProduct === 'All' || 
+      (t.product && formatFilterName(t.product).toLowerCase() === filterProduct.toLowerCase());
+    const matchStatus = filterStatus === 'All' || 
+      (t.status && formatFilterName(t.status).toLowerCase() === filterStatus.toLowerCase());
     const s = searchTicketId.trim().toLowerCase();
     const matchSearch = s === '' || (String(t.ticket_number || '').toLowerCase().includes(s)) || String(t.id).includes(s);
     let matchDate = true;

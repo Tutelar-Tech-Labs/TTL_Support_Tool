@@ -8,11 +8,13 @@ export const getCustomers = async (req, res) => {
     const [customers] = await db.query("SELECT * FROM customers ORDER BY name ASC");
     const [serials] = await db.query("SELECT * FROM customer_serials");
     const [contacts] = await db.query("SELECT * FROM customer_contacts");
+    const [assets] = await db.query("SELECT id, asset_type, model_no, serial_no, license_no, expiry_date, customer_id FROM assets WHERE customer_id IS NOT NULL");
 
     const fullData = customers.map(customer => ({
       ...customer,
       serials: serials.filter(s => s.customer_id === customer.id),
-      contacts: contacts.filter(c => c.customer_id === customer.id)
+      contacts: contacts.filter(c => c.customer_id === customer.id),
+      assets: assets.filter(a => a.customer_id === customer.id)
     }));
 
     res.json(fullData);
@@ -28,7 +30,7 @@ export const getCustomers = async (req, res) => {
 export const createCustomer = async (req, res) => {
   const connection = await db.getConnection();
   try {
-    const { name, serials, contacts } = req.body;
+    const { name, serials, contacts, industry, customer_tier, sales_owner, status, onboarding_date, assets } = req.body;
 
     if (!name) {
       return res.status(400).json({ message: "Customer name is required" });
@@ -38,8 +40,8 @@ export const createCustomer = async (req, res) => {
 
     // 1. Insert customer
     const [customerResult] = await connection.query(
-      "INSERT INTO customers (name) VALUES (?)",
-      [name]
+      "INSERT INTO customers (name, industry, customer_tier, sales_owner, status, onboarding_date) VALUES (?, ?, ?, ?, ?, ?)",
+      [name, industry || null, customer_tier || null, sales_owner || null, status || 'Active', onboarding_date || null]
     );
     const customerId = customerResult.insertId;
 
@@ -74,6 +76,14 @@ export const createCustomer = async (req, res) => {
       }
     }
 
+    // 4. Update assets
+    if (assets && Array.isArray(assets) && assets.length > 0) {
+      await connection.query(
+        "UPDATE assets SET customer_id = ?, status = 'assigned_customer' WHERE id IN (?)",
+        [customerId, assets]
+      );
+    }
+
     await connection.commit();
     res.status(201).json({
       status: "success",
@@ -99,14 +109,14 @@ export const updateCustomer = async (req, res) => {
   const { id } = req.params;
   const connection = await db.getConnection();
   try {
-    const { name, serials, contacts } = req.body;
+    const { name, serials, contacts, industry, customer_tier, sales_owner, status, onboarding_date, assets } = req.body;
 
     await connection.beginTransaction();
 
     // 1. Update customer basic info
     await connection.query(
-      "UPDATE customers SET name = ? WHERE id = ?",
-      [name, id]
+      "UPDATE customers SET name = ?, industry = ?, customer_tier = ?, sales_owner = ?, status = ?, onboarding_date = ? WHERE id = ?",
+      [name, industry || null, customer_tier || null, sales_owner || null, status || 'Active', onboarding_date || null, id]
     );
 
     // 2. Sync Serials (Delete and Re-insert is simplest for dynamic lists)
@@ -140,6 +150,20 @@ export const updateCustomer = async (req, res) => {
           [contactValues]
         );
       }
+    }
+
+    // 4. Update assets association
+    // Reset assets that were assigned to this customer to available
+    await connection.query(
+      "UPDATE assets SET customer_id = NULL, status = 'available' WHERE customer_id = ?",
+      [id]
+    );
+    // Assign new selected assets
+    if (assets && Array.isArray(assets) && assets.length > 0) {
+      await connection.query(
+        "UPDATE assets SET customer_id = ?, status = 'assigned_customer' WHERE id IN (?)",
+        [id, assets]
+      );
     }
 
     await connection.commit();

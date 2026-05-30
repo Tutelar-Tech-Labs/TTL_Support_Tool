@@ -48,4 +48,10 @@ export const employeeAPI = {
     const response = await axios.put('/attendance/profile', data);
     return response.data;
   },
+
+  // Get upcoming absences
+  getUpcomingAbsences: async () => {
+    const response = await axios.get('/leave/upcoming-absences');
+    return response.data;
+  },
 };
