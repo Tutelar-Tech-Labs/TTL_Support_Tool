@@ -9,7 +9,6 @@ const ApplyLeave = () => {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [reason, setReason] = useState('');
-  const [halfDayPeriod, setHalfDayPeriod] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Calculate min date for planned leave (14 days from today)
@@ -49,10 +48,6 @@ const ApplyLeave = () => {
       toast.error('Please select a to date');
       return;
     }
-    if (leaveType === 'HalfDay' && !halfDayPeriod) {
-      toast.error('Please select Morning or Afternoon for the half day');
-      return;
-    }
     if (leaveType !== 'HalfDay' && new Date(toDate) < new Date(fromDate)) {
       toast.error('To date must be after from date');
       return;
@@ -65,7 +60,6 @@ const ApplyLeave = () => {
         fromDate,
         toDate: leaveType === 'HalfDay' ? fromDate : toDate,
         reason,
-        ...(leaveType === 'HalfDay' && { halfDayPeriod }),
       };
       const response = await leaveAPI.applyLeave(payload);
       toast.success(response.message || 'Leave applied successfully!');
@@ -108,7 +102,6 @@ const ApplyLeave = () => {
                 setLeaveType(e.target.value);
                 setFromDate('');
                 setToDate('');
-                setHalfDayPeriod('');
               }}
               className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-servicenow text-dark-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
             >
@@ -126,29 +119,7 @@ const ApplyLeave = () => {
                 Planned leave must be applied at least 2 weeks in advance
               </p>
             )}
-            {leaveType === 'HalfDay' && (
-              <div className="mt-3">
-                <label className="block text-sm font-semibold text-dark-700 dark:text-slate-300 mb-2">
-                  Half Day Period<span className="text-red-500">*</span>
-                </label>
-                <div className="flex gap-3">
-                  {['Morning', 'Afternoon'].map((period) => (
-                    <button
-                      key={period}
-                      type="button"
-                      onClick={() => setHalfDayPeriod(period)}
-                      className={`flex-1 py-2.5 rounded-xl border-2 font-semibold text-sm transition-all ${
-                        halfDayPeriod === period
-                          ? 'border-violet-500 bg-violet-50 dark:bg-violet-900/20 text-violet-700 dark:text-violet-300'
-                          : 'border-gray-200 dark:border-slate-700 text-dark-500 dark:text-slate-400 hover:border-violet-300'
-                      }`}
-                    >
-                      {period === 'Morning' ? ' Morning' : ' Afternoon'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+
           </div>
 
           {/* Leave Balance Display */}
@@ -223,7 +194,7 @@ const ApplyLeave = () => {
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || !leaveType || !fromDate || (leaveType !== 'HalfDay' && !toDate) || (leaveType === 'HalfDay' && !halfDayPeriod)}
+                disabled={isSubmitting || !leaveType || !fromDate || (leaveType !== 'HalfDay' && !toDate)}
                 className="px-8 py-3 rounded-xl bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-500 hover:to-primary-400 text-white font-bold shadow-lg hover:shadow-primary-500/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? 'Applying...' : 'Apply'}

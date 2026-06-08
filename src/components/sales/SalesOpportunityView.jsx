@@ -3,7 +3,62 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import toast from 'react-hot-toast';
 import EngineerLayout from "../common/EngineerLayout";
-import { Save, Upload, CheckCircle, AlertCircle, Lock, ChevronRight, Calendar, FileText, Clock } from "lucide-react";
+import { Save, Upload, CheckCircle, AlertCircle, Lock, ChevronRight, Calendar, FileText, Clock, ArrowLeft } from "lucide-react";
+import { isSuperAdmin } from "../../utils/superAdmin";
+
+const STAGE_KEYS = {
+  stage1: [
+    'decision_maker_name', 'influencer_name', 'purchase_procurement',
+    'mapped_product', 'problem_statement', 'meeting_date_dm',
+    'dm_name_meeting', 'rant_date', 'qual_doc_upload',
+    'tech_qual_doc_ready', 'deal_map_org_chart', 'go_no_go'
+  ],
+  stage2: [
+    'tech_solution_mapping', 'collect_use_cases', 'align_oem',
+    'oem_account_manager', 'oem_contact_email', 'tqd_presentation_yn',
+    'tqd_presentation_upload', 'handoff_presales', 'cust_req_discovery',
+    'flp_yn', 'flp_upload', 'oem_presentation_yn',
+    'oem_presentation_upload', 'tech_success_doc', 'poc_use_case_doc',
+    'use_case_signoff', 'oem_approval'
+  ],
+  stage3: [
+    'poc_detailed_doc_yn', 'poc_detailed_doc_upload', 'tech_solution_final_yn',
+    'tech_solution_final_upload', 'boq_approval_yn', 'boq_approval_upload',
+    'handoff_tech', 'detailed_poc_cases_upload', 'integration_solution_yn',
+    'integrations_upload', 'poc_kickoff_date', 'poc_completion_date',
+    'poc_use_case_doc_final', 'solution_doc_upload', 'boq_version_yn',
+    'boq_version_number', 'boq_version_upload'
+  ],
+  stage4: [
+    'commercial_closure', 'technical_sow_closure', 'final_po_upload',
+    'cust_req_doc_review_upload', 'budgetary_quote_yn', 'budgetary_quote_upload',
+    'negotiated_quote_yn', 'negotiated_quote_upload', 'distributor_discount_yn',
+    'distributor_margin_percent', 'final_po_payment_terms_yn',
+    'distributor_approved_quote_upload', 'customer_po_yn', 'customer_po_upload',
+    'internal_finance_approval'
+  ],
+  stage5: [
+    'b2b_ordering', 'product_delivery_type', 'license_delivery_type',
+    'verify_margins_yn', 'cross_verify_boq_yn', 'payment_terms_negotiation',
+    'order_placement_date', 'weekly_delivery_updates', 'product_license_delivery_yn',
+    'delivery_confirmation_yn'
+  ],
+  stage6: [
+    'project_plan_tracker_yn', 'project_plan_tracker_upload',
+    'project_completion_cert_yn', 'project_completion_cert_upload',
+    'uat_signoff', 'project_plan_tech_align_yn', 'tech_align_engineer_name',
+    'milestones_tracking_meet', 'milestones_timeline', 'tech_implementation_uat_yn',
+    'tech_implementation_uat_upload', 'admin_training', 'handover_signoff_yn',
+    'handover_signoff_doc', 'uat_completion_doc_yn', 'project_signoff',
+    'closure_mail_yn'
+  ],
+  stage7: [
+    'invoice_submission_yn', 'invoice_submission_upload', 'payment_success',
+    'finance_confirmation', 'submit_project_doc_finance', 'project_signoff_approval',
+    'invoice_submission_followup', 'payment_confirmation_finance',
+    'thanks_mail_closure', 'recognition_internal_mail'
+  ]
+};
 
 export default function SalesOpportunityView() {
   const { id } = useParams();
@@ -14,9 +69,15 @@ export default function SalesOpportunityView() {
   const API_URL = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
 
   const [loading, setLoading] = useState(false);
-  const [activeStage, setActiveStage] = useState(1);
+  const [activeStage, setActiveStage] = useState(() => {
+    const stageParam = new URLSearchParams(window.location.search).get('stage');
+    return stageParam ? parseInt(stageParam) : 1;
+  });
   const [maxStage, setMaxStage] = useState(7); // All stages unlocked by default
   const [approvalStatus, setApprovalStatus] = useState(null); // 'Pending', 'Approved', 'Rejected', null
+
+  const userEmail = localStorage.getItem("userEmail");
+  const isSuperAdminUser = isSuperAdmin(userEmail);
   
   // Header State
   const [header, setHeader] = useState({
@@ -96,6 +157,24 @@ export default function SalesOpportunityView() {
   });
 
   const [stageStatus, setStageStatus] = useState('In Progress');
+
+  const getStagePercentage = (stageNum) => {
+    const stageKey = `stage${stageNum}`;
+    const keys = STAGE_KEYS[stageKey];
+    if (!keys || keys.length === 0) return 0;
+    
+    const data = stageData[stageKey];
+    if (!data) return 0;
+    
+    let completedCount = 0;
+    keys.forEach(key => {
+      const val = data[key];
+      if (val !== null && val !== undefined && val !== '' && val !== 'No') {
+        completedCount++;
+      }
+    });
+    return Math.round((completedCount / keys.length) * 100);
+  };
 
   useEffect(() => {
     if (isEditMode) {
@@ -179,7 +258,8 @@ export default function SalesOpportunityView() {
         });
       }
       
-      setActiveStage(data.current_stage || 1);
+      const stageParam = new URLSearchParams(window.location.search).get('stage');
+      setActiveStage(stageParam ? parseInt(stageParam) : (data.current_stage || 1));
       setMaxStage(7); // Always keep all stages unlocked
       setStageStatus(data.stage_status);
 
@@ -354,6 +434,28 @@ export default function SalesOpportunityView() {
     }
   };
 
+  const handleDeleteOpportunity = async () => {
+    if (!window.confirm("Are you sure you want to delete this opportunity? This action cannot be undone and will delete all stages data.")) {
+      return;
+    }
+    
+    try {
+      const response = await fetch(`${API_URL}/api/sales/${id}`, {
+        method: 'DELETE'
+      });
+      if (response.ok) {
+        toast.success("Opportunity deleted successfully!");
+        navigate('/sales/dashboard');
+      } else {
+        const data = await response.json();
+        toast.error(data.message || "Failed to delete opportunity");
+      }
+    } catch (error) {
+      console.error("Error deleting opportunity:", error);
+      toast.error("Error deleting opportunity");
+    }
+  };
+
   const handleSaveDraft = (e) => {
     e?.preventDefault();
     const payload = {
@@ -412,11 +514,11 @@ export default function SalesOpportunityView() {
               className={`flex flex-col items-center min-w-[120px] relative cursor-pointer ${isLocked ? 'opacity-50' : ''}`}
               onClick={() => !isLocked && setActiveStage(step)}
             >
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold mb-2 transition-colors
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold mb-2 transition-colors text-xs
                 ${isActive ? 'bg-primary-600 text-white' : 
                   isCompleted ? 'bg-green-500 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-500 dark:text-gray-400'}`}
               >
-                {isCompleted ? <CheckCircle className="w-6 h-6" /> : step}
+                {getStagePercentage(step)}%
               </div>
               <span className={`text-xs font-medium text-center ${isActive ? 'text-primary-600 dark:text-primary-400' : 'text-gray-500 dark:text-gray-400'}`}>
                 {name}
@@ -516,9 +618,18 @@ export default function SalesOpportunityView() {
     <EngineerLayout>
       <div className="p-6 max-w-7xl mx-auto">
         <div className="flex justify-between items-center mb-6">
-          <h1 className="text-2xl font-bold text-gray-800 dark:text-white">
-            {isEditMode ? `Opportunity: ${header.opportunity_name}` : "New Opportunity"}
-          </h1>
+          <div className="flex items-center gap-3">
+            <button 
+              onClick={() => navigate('/sales/dashboard')}
+              className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-servicenow-dark text-gray-600 dark:text-gray-300 transition-colors"
+              title="Back to Opportunities List"
+            >
+              <ArrowLeft className="w-6 h-6" />
+            </button>
+            <h1 className="text-2xl font-bold text-gray-800 dark:text-white">
+              {isEditMode ? `Opportunity: ${header.opportunity_name}` : "New Opportunity"}
+            </h1>
+          </div>
           <button onClick={handleSaveDraft} className="bg-white dark:bg-servicenow-dark border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-gray-200 px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-gray-50 dark:hover:bg-servicenow transition-colors text-sm">
             <Save className="w-4 h-4" /> Save Draft
           </button>
@@ -1101,20 +1212,32 @@ export default function SalesOpportunityView() {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex justify-end gap-4 mt-8 pb-8 border-t pt-6">
-          <button 
-            onClick={handleSaveDraft} 
-            className="px-6 py-2.5 rounded-lg border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-gray-200 font-medium hover:bg-gray-50 dark:hover:bg-servicenow flex items-center gap-2 transition-colors"
-          >
-            <Save className="w-4 h-4" /> Save Draft
-          </button>
-          
-          <button 
-            onClick={handleNextStage} 
-            className="px-6 py-2.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700 shadow-sm flex items-center gap-2 transition-colors"
-          >
-            Next Stage <ChevronRight className="w-4 h-4" />
-          </button>
+        <div className="flex justify-between items-center mt-8 pb-8 border-t pt-6">
+          <div>
+            {isSuperAdminUser && isEditMode && (
+              <button 
+                onClick={handleDeleteOpportunity}
+                className="px-6 py-2.5 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 shadow-sm transition-colors"
+              >
+                Delete Opportunity
+              </button>
+            )}
+          </div>
+          <div className="flex gap-4">
+            <button 
+              onClick={handleSaveDraft} 
+              className="px-6 py-2.5 rounded-lg border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-gray-200 font-medium hover:bg-gray-50 dark:hover:bg-servicenow flex items-center gap-2 transition-colors"
+            >
+              <Save className="w-4 h-4" /> Save Draft
+            </button>
+            
+            <button 
+              onClick={handleNextStage} 
+              className="px-6 py-2.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700 shadow-sm flex items-center gap-2 transition-colors"
+            >
+              Next Stage <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </div>
     </EngineerLayout>

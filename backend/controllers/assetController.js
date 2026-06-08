@@ -41,7 +41,7 @@ export const getUserAssets = async (req, res) => {
 // @access  Private/Admin
 export const createAsset = async (req, res) => {
   try {
-    const { user_id, customer_id, asset_type, model_no, serial_no, specs, given_date, status } = req.body;
+    const { user_id, customer_id, asset_type, model_no, serial_no, specs, given_date, status, license_no, expiry_date } = req.body;
     
     if (!asset_type) {
       return res.status(400).json({ message: "Asset Type is required" });
@@ -50,8 +50,8 @@ export const createAsset = async (req, res) => {
     const assignedStatus = status || 'available';
 
     const [result] = await db.query(
-      "INSERT INTO assets (user_id, customer_id, asset_type, model_no, serial_no, specs, given_date, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      [user_id || null, customer_id || null, asset_type, model_no || null, serial_no || null, specs || null, given_date || new Date(), assignedStatus]
+      "INSERT INTO assets (user_id, customer_id, asset_type, model_no, serial_no, specs, given_date, status, license_no, expiry_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [user_id || null, customer_id || null, asset_type, model_no || null, serial_no || null, specs || null, given_date || new Date(), assignedStatus, license_no || null, expiry_date || null]
     );
 
     res.status(201).json({
@@ -71,11 +71,11 @@ export const createAsset = async (req, res) => {
 export const updateAsset = async (req, res) => {
   try {
     const { id } = req.params;
-    const { user_id, customer_id, asset_type, model_no, serial_no, specs, given_date, return_date, status } = req.body;
+    const { user_id, customer_id, asset_type, model_no, serial_no, specs, given_date, return_date, status, license_no, expiry_date } = req.body;
 
     const [result] = await db.query(
-      "UPDATE assets SET user_id = ?, customer_id = ?, asset_type = ?, model_no = ?, serial_no = ?, specs = ?, given_date = ?, return_date = ?, status = ? WHERE id = ?",
-      [user_id || null, customer_id || null, asset_type, model_no || null, serial_no || null, specs || null, given_date || null, return_date || null, status, id]
+      "UPDATE assets SET user_id = ?, customer_id = ?, asset_type = ?, model_no = ?, serial_no = ?, specs = ?, given_date = ?, return_date = ?, status = ?, license_no = ?, expiry_date = ? WHERE id = ?",
+      [user_id || null, customer_id || null, asset_type, model_no || null, serial_no || null, specs || null, given_date || null, return_date || null, status, license_no || null, expiry_date || null, id]
     );
 
     if (result.affectedRows === 0) {

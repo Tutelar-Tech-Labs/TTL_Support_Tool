@@ -19,8 +19,20 @@ const transporter = nodemailer.createTransport({
     }
 });
 
+// Rate-limit: prevent duplicate emails for the same recipient+subject within 60 seconds
+const recentlySent = new Map();
+const DEDUP_WINDOW_MS = 60 * 1000; // 60 seconds
+
 export const sendEmail = async ({ to, subject, html, attachments = [] }) => {
     try {
+        // Deduplication check
+        const dedupKey = `${to}::${subject}`;
+        const lastSent = recentlySent.get(dedupKey);
+        if (lastSent && (Date.now() - lastSent) < DEDUP_WINDOW_MS) {
+            console.log(`[Mailer] Skipped duplicate email to: ${to}, subject: "${subject}" (sent ${Math.round((Date.now() - lastSent) / 1000)}s ago)`);
+            return { messageId: 'skipped-duplicate' };
+        }
+
         const mailOptions = {
             from: `"Expense-Approval" <${process.env.EMAIL_USER}>`,
             to,
@@ -30,7 +42,17 @@ export const sendEmail = async ({ to, subject, html, attachments = [] }) => {
         };
 
         const info = await transporter.sendMail(mailOptions);
+        recentlySent.set(dedupKey, Date.now());
         console.log(`[Mailer] Email sent: ${info.messageId}`);
+
+        // Cleanup old entries periodically
+        if (recentlySent.size > 100) {
+            const now = Date.now();
+            for (const [key, time] of recentlySent) {
+                if (now - time > DEDUP_WINDOW_MS) recentlySent.delete(key);
+            }
+        }
+
         return info;
     } catch (error) {
         console.error('[Mailer] Error sending email:', error);

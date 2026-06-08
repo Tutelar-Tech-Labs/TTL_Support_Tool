@@ -4,6 +4,8 @@ import EngineerLayout from "../common/EngineerLayout";
 import { useNavigate } from "react-router-dom";
 import { Plus, BarChart2, PieChart as PieChartIcon, TrendingUp } from "lucide-react";
 import { useTheme } from "../../context/ThemeContext";
+import toast from "react-hot-toast";
+import { isSuperAdmin } from "../../utils/superAdmin";
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip,
   BarChart, Bar, XAxis, YAxis, CartesianGrid
@@ -11,11 +13,84 @@ import {
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d', '#ffc658'];
 
+const STAGE_KEYS = {
+  stage1: [
+    'decision_maker_name', 'influencer_name', 'purchase_procurement',
+    'mapped_product', 'problem_statement', 'meeting_date_dm',
+    'dm_name_meeting', 'rant_date', 'qual_doc_upload',
+    'tech_qual_doc_ready', 'deal_map_org_chart', 'go_no_go'
+  ],
+  stage2: [
+    'tech_solution_mapping', 'collect_use_cases', 'align_oem',
+    'oem_account_manager', 'oem_contact_email', 'tqd_presentation_yn',
+    'tqd_presentation_upload', 'handoff_presales', 'cust_req_discovery',
+    'flp_yn', 'flp_upload', 'oem_presentation_yn',
+    'oem_presentation_upload', 'tech_success_doc', 'poc_use_case_doc',
+    'use_case_signoff', 'oem_approval'
+  ],
+  stage3: [
+    'poc_detailed_doc_yn', 'poc_detailed_doc_upload', 'tech_solution_final_yn',
+    'tech_solution_final_upload', 'boq_approval_yn', 'boq_approval_upload',
+    'handoff_tech', 'detailed_poc_cases_upload', 'integration_solution_yn',
+    'integrations_upload', 'poc_kickoff_date', 'poc_completion_date',
+    'poc_use_case_doc_final', 'solution_doc_upload', 'boq_version_yn',
+    'boq_version_number', 'boq_version_upload'
+  ],
+  stage4: [
+    'commercial_closure', 'technical_sow_closure', 'final_po_upload',
+    'cust_req_doc_review_upload', 'budgetary_quote_yn', 'budgetary_quote_upload',
+    'negotiated_quote_yn', 'negotiated_quote_upload', 'distributor_discount_yn',
+    'distributor_margin_percent', 'final_po_payment_terms_yn',
+    'distributor_approved_quote_upload', 'customer_po_yn', 'customer_po_upload',
+    'internal_finance_approval'
+  ],
+  stage5: [
+    'b2b_ordering', 'product_delivery_type', 'license_delivery_type',
+    'verify_margins_yn', 'cross_verify_boq_yn', 'payment_terms_negotiation',
+    'order_placement_date', 'weekly_delivery_updates', 'product_license_delivery_yn',
+    'delivery_confirmation_yn'
+  ],
+  stage6: [
+    'project_plan_tracker_yn', 'project_plan_tracker_upload',
+    'project_completion_cert_yn', 'project_completion_cert_upload',
+    'uat_signoff', 'project_plan_tech_align_yn', 'tech_align_engineer_name',
+    'milestones_tracking_meet', 'milestones_timeline', 'tech_implementation_uat_yn',
+    'tech_implementation_uat_upload', 'admin_training', 'handover_signoff_yn',
+    'handover_signoff_doc', 'uat_completion_doc_yn', 'project_signoff',
+    'closure_mail_yn'
+  ],
+  stage7: [
+    'invoice_submission_yn', 'invoice_submission_upload', 'payment_success',
+    'finance_confirmation', 'submit_project_doc_finance', 'project_signoff_approval',
+    'invoice_submission_followup', 'payment_confirmation_finance',
+    'thanks_mail_closure', 'recognition_internal_mail'
+  ]
+};
+
+const getOpportunityStagePercentage = (opp, stageNum) => {
+  const stageKey = `stage${stageNum}`;
+  const keys = STAGE_KEYS[stageKey];
+  if (!keys || keys.length === 0) return 0;
+  
+  let completedCount = 0;
+  keys.forEach(key => {
+    const prefKey = `s${stageNum}_${key}`;
+    const val = opp[prefKey];
+    if (val !== null && val !== undefined && val !== '' && val !== 'No') {
+      completedCount++;
+    }
+  });
+  return Math.round((completedCount / keys.length) * 100);
+};
+
 export default function SalesDashboard() {
   const navigate = useNavigate();
   const { theme } = useTheme();
   const [opportunities, setOpportunities] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  const userEmail = localStorage.getItem("userEmail");
+  const isSuperAdminUser = isSuperAdmin(userEmail);
 
   useEffect(() => {
     fetchOpportunities();
@@ -30,6 +105,28 @@ export default function SalesDashboard() {
       console.error("Error fetching opportunities:", error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDeleteOpportunity = async (oppId) => {
+    if (!window.confirm("Are you sure you want to delete this opportunity? This action cannot be undone and will delete all stages data.")) {
+      return;
+    }
+    
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/sales/${oppId}`, {
+        method: 'DELETE'
+      });
+      if (response.ok) {
+        setOpportunities(opportunities.filter(opp => opp.id !== oppId));
+        toast.success("Opportunity deleted successfully!");
+      } else {
+        const data = await response.json();
+        toast.error(data.message || "Failed to delete opportunity");
+      }
+    } catch (error) {
+      console.error("Error deleting opportunity:", error);
+      toast.error("Error deleting opportunity");
     }
   };
 
@@ -203,41 +300,81 @@ export default function SalesDashboard() {
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wider">Opportunity</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wider">Customer</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wider">Product</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wider">Stage</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wider">Stages Overview</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wider">Status</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody className="dark:bg-servicenow-light divide-y divide-gray-200 dark:divide-slate-700">
-                {opportunities.map((opp) => (
-                  <tr key={opp.id} className="hover:bg-gray-50 dark:hover:bg-servicenow-dark transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-900 dark:text-white">{opp.opportunity_name}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-gray-500 dark:text-slate-300">{opp.customer_name}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-gray-500 dark:text-slate-300">{opp.product}</td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
-                        Stage {opp.current_stage}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                        opp.stage_status === 'Approved' ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300' : 
-                        opp.stage_status === 'Completed' ? 'bg-primary-100 text-primary-800 dark:bg-primary-900/30 dark:text-primary-300' : 
-                        'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300'
-                      }`}>
-                        {opp.stage_status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-slate-400">
-                      <button 
-                        onClick={() => navigate(`/sales/${opp.id}`)}
-                        className="text-primary-600 hover:text-primary-900 dark:text-primary-400 dark:hover:text-primary-300"
-                      >
-                        View
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {opportunities.map((opp) => {
+                  return (
+                    <tr 
+                      key={opp.id} 
+                      onClick={() => navigate(`/sales/${opp.id}`)}
+                      className="hover:bg-gray-50 dark:hover:bg-servicenow-dark cursor-pointer transition-colors"
+                    >
+                      <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-900 dark:text-white">{opp.opportunity_name}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-gray-500 dark:text-slate-300">{opp.customer_name}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-gray-500 dark:text-slate-300">{opp.product}</td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          {[1, 2, 3, 4, 5, 6, 7].map((step) => {
+                            const pct = getOpportunityStagePercentage(opp, step);
+                            const isActive = opp.current_stage === step;
+                            return (
+                              <div 
+                                key={step} 
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`/sales/${opp.id}?stage=${step}`);
+                                }}
+                                title={`Stage ${step}: ${pct}%`}
+                                className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-[9px] cursor-pointer transition-all hover:scale-110 shadow-sm border
+                                  ${isActive ? 'bg-primary-600 text-white border-primary-500 ring-2 ring-primary-300' : 
+                                    pct === 100 ? 'bg-green-500 text-white border-green-600' : 
+                                    pct > 0 ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 border-blue-200 dark:border-blue-800' : 
+                                    'bg-gray-100 dark:bg-slate-700 text-gray-400 dark:text-gray-500 border-gray-200 dark:border-slate-600'}`}
+                              >
+                                {pct}%
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                          opp.stage_status === 'Approved' ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300' : 
+                          opp.stage_status === 'Completed' ? 'bg-primary-100 text-primary-800 dark:bg-primary-900/30 dark:text-primary-300' : 
+                          'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300'
+                        }`}>
+                          {opp.stage_status}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-slate-400 space-x-3">
+                        <button 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/sales/${opp.id}`);
+                          }}
+                          className="text-primary-600 hover:text-primary-900 dark:text-primary-400 dark:hover:text-primary-300"
+                        >
+                          View
+                        </button>
+                        {isSuperAdminUser && (
+                          <button 
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteOpportunity(opp.id);
+                            }}
+                            className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 font-medium"
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
                 {opportunities.length === 0 && (
                   <tr>
                     <td colSpan="6" className="px-6 py-8 text-center text-gray-500 dark:text-slate-400">

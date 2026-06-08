@@ -102,9 +102,23 @@ export const createOpportunity = async (req, res) => {
 export const getOpportunities = async (req, res) => {
   try {
     const [opportunities] = await db.query(`
-      SELECT s.*, s4.commercial_closure 
+      SELECT 
+        s.*,
+        s1.decision_maker_name AS s1_decision_maker_name, s1.influencer_name AS s1_influencer_name, s1.purchase_procurement AS s1_purchase_procurement, s1.mapped_product AS s1_mapped_product, s1.problem_statement AS s1_problem_statement, s1.meeting_date_dm AS s1_meeting_date_dm, s1.dm_name_meeting AS s1_dm_name_meeting, s1.rant_date AS s1_rant_date, s1.qual_doc_upload AS s1_qual_doc_upload, s1.tech_qual_doc_ready AS s1_tech_qual_doc_ready, s1.deal_map_org_chart AS s1_deal_map_org_chart, s1.go_no_go AS s1_go_no_go,
+        s2.tech_solution_mapping AS s2_tech_solution_mapping, s2.collect_use_cases AS s2_collect_use_cases, s2.align_oem AS s2_align_oem, s2.oem_account_manager AS s2_oem_account_manager, s2.oem_contact_email AS s2_oem_contact_email, s2.tqd_presentation_yn AS s2_tqd_presentation_yn, s2.tqd_presentation_upload AS s2_tqd_presentation_upload, s2.handoff_presales AS s2_handoff_presales, s2.cust_req_discovery AS s2_cust_req_discovery, s2.flp_yn AS s2_flp_yn, s2.flp_upload AS s2_flp_upload, s2.oem_presentation_yn AS s2_oem_presentation_yn, s2.oem_presentation_upload AS s2_oem_presentation_upload, s2.tech_success_doc AS s2_tech_success_doc, s2.poc_use_case_doc AS s2_poc_use_case_doc, s2.use_case_signoff AS s2_use_case_signoff, s2.oem_approval AS s2_oem_approval,
+        s3.poc_detailed_doc_yn AS s3_poc_detailed_doc_yn, s3.poc_detailed_doc_upload AS s3_poc_detailed_doc_upload, s3.tech_solution_final_yn AS s3_tech_solution_final_yn, s3.tech_solution_final_upload AS s3_tech_solution_final_upload, s3.boq_approval_yn AS s3_boq_approval_yn, s3.boq_approval_upload AS s3_boq_approval_upload, s3.handoff_tech AS s3_handoff_tech, s3.detailed_poc_cases_upload AS s3_detailed_poc_cases_upload, s3.integration_solution_yn AS s3_integration_solution_yn, s3.integrations_upload AS s3_integrations_upload, s3.poc_kickoff_date AS s3_poc_kickoff_date, s3.poc_completion_date AS s3_poc_completion_date, s3.poc_use_case_doc_final AS s3_poc_use_case_doc_final, s3.solution_doc_upload AS s3_solution_doc_upload, s3.boq_version_yn AS s3_boq_version_yn, s3.boq_version_number AS s3_boq_version_number, s3.boq_version_upload AS s3_boq_version_upload,
+        s4.commercial_closure AS s4_commercial_closure, s4.technical_sow_closure AS s4_technical_sow_closure, s4.final_po_upload AS s4_final_po_upload, s4.cust_req_doc_review_upload AS s4_cust_req_doc_review_upload, s4.budgetary_quote_upload AS s4_budgetary_quote_upload, s4.negotiated_quote_upload AS s4_negotiated_quote_upload, s4.distributor_discount_yn AS s4_distributor_discount_yn, s4.distributor_margin_percent AS s4_distributor_margin_percent, s4.final_po_payment_terms_yn AS s4_final_po_payment_terms_yn, s4.distributor_approved_quote_upload AS s4_distributor_approved_quote_upload, s4.customer_po_upload AS s4_customer_po_upload, s4.internal_finance_approval AS s4_internal_finance_approval, s4.budgetary_quote_yn AS s4_budgetary_quote_yn, s4.negotiated_quote_yn AS s4_negotiated_quote_yn, s4.customer_po_yn AS s4_customer_po_yn,
+        s5.b2b_ordering AS s5_b2b_ordering, s5.product_delivery_type AS s5_product_delivery_type, s5.license_delivery_type AS s5_license_delivery_type, s5.verify_margins_yn AS s5_verify_margins_yn, s5.cross_verify_boq_yn AS s5_cross_verify_boq_yn, s5.payment_terms_negotiation AS s5_payment_terms_negotiation, s5.order_placement_date AS s5_order_placement_date, s5.weekly_delivery_updates AS s5_weekly_delivery_updates, s5.product_license_delivery_yn AS s5_product_license_delivery_yn, s5.delivery_confirmation_yn AS s5_delivery_confirmation_yn,
+        s6.project_plan_tracker_upload AS s6_project_plan_tracker_upload, s6.project_completion_cert_upload AS s6_project_completion_cert_upload, s6.uat_signoff AS s6_uat_signoff, s6.project_plan_tech_align AS s6_project_plan_tech_align, s6.milestones_tracking_yn AS s6_milestones_tracking_yn, s6.milestones_timeline AS s6_milestones_timeline, s6.tech_implementation_uat_upload AS s6_tech_implementation_uat_upload, s6.admin_training AS s6_admin_training, s6.handover_signoff_doc AS s6_handover_signoff_doc, s6.uat_completion_doc_yn AS s6_uat_completion_doc_yn, s6.project_signoff AS s6_project_signoff, s6.closure_mail_yn AS s6_closure_mail_yn, s6.project_plan_tracker_yn AS s6_project_plan_tracker_yn, s6.project_completion_cert_yn AS s6_project_completion_cert_yn, s6.project_plan_tech_align_yn AS s6_project_plan_tech_align_yn, s6.tech_align_engineer_name AS s6_tech_align_engineer_name, s6.milestones_tracking_meet AS s6_milestones_tracking_meet, s6.tech_implementation_uat_yn AS s6_tech_implementation_uat_yn, s6.handover_signoff_yn AS s6_handover_signoff_yn,
+        s7.invoice_submission_yn AS s7_invoice_submission_yn, s7.invoice_submission_upload AS s7_invoice_submission_upload, s7.payment_success AS s7_payment_success, s7.finance_confirmation AS s7_finance_confirmation, s7.submit_project_doc_finance AS s7_submit_project_doc_finance, s7.project_signoff_approval AS s7_project_signoff_approval, s7.invoice_submission_followup AS s7_invoice_submission_followup, s7.payment_confirmation_finance AS s7_payment_confirmation_finance, s7.thanks_mail_closure AS s7_thanks_mail_closure, s7.recognition_internal_mail AS s7_recognition_internal_mail
       FROM sales_opportunities s
+      LEFT JOIN sales_stage_1 s1 ON s.id = s1.opportunity_id
+      LEFT JOIN sales_stage_2 s2 ON s.id = s2.opportunity_id
+      LEFT JOIN sales_stage_3 s3 ON s.id = s3.opportunity_id
       LEFT JOIN sales_stage_4 s4 ON s.id = s4.opportunity_id
+      LEFT JOIN sales_stage_5 s5 ON s.id = s5.opportunity_id
+      LEFT JOIN sales_stage_6 s6 ON s.id = s6.opportunity_id
+      LEFT JOIN sales_stage_7 s7 ON s.id = s7.opportunity_id
       ORDER BY s.created_at DESC
     `);
     res.json(opportunities);
@@ -384,5 +398,21 @@ export const uploadSalesDocument = async (req, res) => {
   } catch (error) {
     console.error("Upload error:", error);
     res.status(500).json({ message: "Server error uploading file" });
+  }
+};
+
+export const deleteOpportunity = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const [result] = await db.query("DELETE FROM sales_opportunities WHERE id = ?", [id]);
+    
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: "Opportunity not found" });
+    }
+    
+    res.json({ message: "Opportunity deleted successfully" });
+  } catch (error) {
+    console.error("Delete opportunity error:", error);
+    res.status(500).json({ message: "Server error deleting opportunity" });
   }
 };

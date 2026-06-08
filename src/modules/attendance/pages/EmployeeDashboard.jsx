@@ -5,6 +5,7 @@ import { employeeAPI } from '../api/employee';
 import HeaderCard from '../components/employee/HeaderCard';
 import PunchClockCard from '../components/employee/PunchClockCard';
 import WeeklyWorkChart from '../components/employee/WeeklyWorkChart';
+import UpcomingAbsencesCard from '../components/employee/UpcomingAbsencesCard';
 import WorklogForm from '../components/employee/WorklogForm';
 import CalendarView from '../components/employee/CalendarView';
 import WorklogHistory from '../components/employee/WorklogHistory';
@@ -123,13 +124,14 @@ const EmployeeDashboard = () => {
           />
         )}
 
-        {/* Punch Clock & Weekly Chart — Always visible */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        {/* Punch Clock, Weekly Chart & Absences — Always visible */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
           <PunchClockCard 
             onPunchUpdate={handleRefresh} 
             refreshTrigger={refreshTrigger}
           />
           <WeeklyWorkChart refreshTrigger={refreshTrigger} />
+          <UpcomingAbsencesCard refreshTrigger={refreshTrigger} />
         </div>
 
         {/* Tab Navigation */}

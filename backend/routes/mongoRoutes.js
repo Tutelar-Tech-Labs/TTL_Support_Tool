@@ -31,6 +31,7 @@ import {
   getAllLeaves,
   reviewLeave,
   getLeaveBalance,
+  getUpcomingAbsences,
 } from '../controllers/mongo/leaveController.js';
 import {
   applyRegularization,
@@ -80,6 +81,7 @@ router.get('/punch/weekly', getWeeklySummary);
 router.post('/leave/apply', applyLeave);
 router.get('/leave/my', getMyLeaves);
 router.get('/leave/balance', getLeaveBalance);
+router.get('/leave/upcoming-absences', getUpcomingAbsences);
 
 // --- Regularization Routes (Employee) ---
 router.post('/regularization/apply', applyRegularization);

@@ -1,0 +1,1187 @@
+================================================================================
+TTL SUPPORT TOOL - COMPLETE DOCUMENTATION, SETUP & WORKFLOW GUIDE
+================================================================================
+Version: 2.0
+Last Updated: 25 May 2026
+
+This document serves as an exhaustive guide for anyone who wants to clone,
+set up, run, and maintain the TTL Support Tool from scratch. It covers
+prerequisites, step-by-step installation, database schema, environment
+configuration, application architecture, modules, and administrative workflows.
+
+================================================================================
+TABLE OF CONTENTS
+================================================================================
+  1.  Project Overview
+  2.  Prerequisites & System Requirements
+  3.  IDE & Editor Setup
+  4.  Step-by-Step Installation Guide
+  5.  Environment Configuration (.env Files)
+  6.  Database Setup - MySQL (Complete Schema)
+  7.  Database Setup - MongoDB (Collections & Models)
+  8.  Google Drive Integration Setup
+  9.  EmailJS Configuration
+  10. Running the Application (Development & Production)
+  11. Project Folder Structure
+  12. Technology Stack
+  13. Authentication & User Management
+  14. Modules & Components Breakdown
+  15. Administrator Privileges & Locations
+  16. API Routes Reference
+  17. Troubleshooting & Common Issues
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+TTL Support Tool is a full-stack internal operations platform for IT support,
+sales pipeline management, attendance tracking, leave management, expense
+reimbursements, asset tracking, and customer management.
+
+It is designed as a self-contained ecosystem with role-based access control
+(Engineer, Sales, Admin, Super Admin) and real-time ticket tracking with
+live duration timers.
+
+GitHub Repository: https://github.com/Tutelar-Tech-Labs/TTL_Support_Tool
+(Replace with your actual repository URL)
+
+================================================================================
+2. PREREQUISITES & SYSTEM REQUIREMENTS
+================================================================================
+Before setting up the project, ensure the following are installed on your
+machine:
+
++-------------------------------+--------------------+---------------------------+
+| Software                      | Minimum Version    | Download Link             |
++-------------------------------+--------------------+---------------------------+
+| Node.js                       | v18.x or higher    | https://nodejs.org        |
+| npm                           | v9.x or higher     | (bundled with Node.js)    |
+| MySQL Server                  | v8.0 or higher     | https://dev.mysql.com     |
+| MongoDB                       | v6.0 or higher     | https://mongodb.com       |
+| Git                           | v2.30 or higher    | https://git-scm.com       |
++-------------------------------+--------------------+---------------------------+
+
+OPERATING SYSTEM:
+- Windows 10/11 (recommended for development)
+- macOS 12+ or Linux (Ubuntu 20.04+)
+
+OPTIONAL BUT RECOMMENDED:
+- MySQL Workbench (for visual database management)
+- MongoDB Compass (for visual MongoDB management)
+- Postman (for API testing)
+
+HARDWARE RECOMMENDATIONS:
+- RAM: 8 GB minimum (16 GB recommended)
+- Disk Space: 2 GB minimum free space
+- CPU: Any modern multi-core processor
+
+================================================================================
+3. IDE & EDITOR SETUP
+================================================================================
+RECOMMENDED IDE: Visual Studio Code (VS Code)
+Download: https://code.visualstudio.com
+
+RECOMMENDED VS CODE EXTENSIONS:
++---------------------------------------+---------------------------------------+
+| Extension Name                        | Purpose                               |
++---------------------------------------+---------------------------------------+
+| ES7+ React/Redux/GraphQL Snippets    | React component snippets              |
+| Tailwind CSS IntelliSense             | Tailwind class autocomplete           |
+| Prettier - Code formatter            | Auto-format code on save              |
+| ESLint                                | JavaScript linting                    |
+| MySQL (by cweijan)                    | MySQL database explorer in VS Code    |
+| MongoDB for VS Code                  | MongoDB explorer in VS Code           |
+| DotENV                                | Syntax highlighting for .env files    |
+| Auto Rename Tag                       | Auto-rename paired HTML/JSX tags      |
+| Thunder Client                        | REST API tester (alternative Postman) |
++---------------------------------------+---------------------------------------+
+
+VS CODE SETTINGS (recommended):
+- Set default formatter to Prettier
+- Enable "Format on Save"
+- Set tab size to 2 spaces
+
+================================================================================
+4. STEP-BY-STEP INSTALLATION GUIDE
+================================================================================
+
+--- STEP 1: Clone the Repository ---
+Open a terminal (PowerShell, CMD, or Git Bash) and run:
+
+    git clone https://github.com/Tutelar-Tech-Labs/TTL_Support_Tool.git
+    cd TTL_Support_Tool
+
+--- STEP 2: Install Frontend Dependencies ---
+From the project ROOT directory (TTL_Support_Tool/):
+
+    npm install
+
+This installs all frontend (React/Vite) dependencies listed in the root
+package.json.
+
+--- STEP 3: Install Backend Dependencies ---
+Navigate to the backend folder and install:
+
+    cd backend
+    npm install
+    cd ..
+
+This installs all backend (Express/Node) dependencies listed in
+backend/package.json.
+
+--- STEP 4: Configure Environment Variables ---
+You must create TWO .env files. See Section 5 for full details.
+
+    File 1:  .env              (in the ROOT directory)
+    File 2:  backend/.env      (in the backend directory)
+
+Templates are provided in Section 5 below. Copy them and fill in your
+actual credentials.
+
+--- STEP 5: Set Up MySQL Database ---
+See Section 6 for the complete database schema.
+
+    a) Open MySQL Workbench or terminal client
+    b) Create the database:
+         CREATE DATABASE ttl_support_tool;
+    c) Run the initialization script:
+         node backend/init_db.js
+       This creates the core tables: users, tickets, ticket_attachments.
+    d) Run the management tables script:
+         node backend/scripts/init_management_tables.js
+       This creates: customers, assets.
+    e) Run the sales schema setup:
+         node backend/create_sales_table.js
+         node backend/setup_new_sales_schema.js
+       This creates: sales_opportunities, sales_stage_1 through sales_stage_7.
+    f) Run the customer migration script:
+         node backend/scripts/migrate_customers_advanced.js
+       This creates: customer_serials, customer_contacts.
+    g) The following tables are auto-created on first server start:
+         - expense_claims (by reimbursementController.js)
+         - expense_items (by reimbursementController.js)
+         - sales_approvals (by salesApprovalController.js)
+         - approval (ticket access requests - created manually, see schema)
+
+--- STEP 6: Set Up MongoDB ---
+    a) Ensure MongoDB is running locally (mongod service) or you have a
+       MongoDB Atlas connection string.
+    b) The application connects automatically using the MONGO_URI from
+       the .env file.
+    c) MongoDB collections are auto-created by Mongoose models on first use.
+       No manual collection creation is needed.
+
+--- STEP 7: Set Up Google Drive (Optional) ---
+See Section 8 for full setup instructions.
+
+--- STEP 8: Seed Initial Data ---
+    a) Create the first admin user. You can either:
+       - Run the server and use the API directly (POST /api/auth/signup)
+       - Or insert directly into MySQL:
+
+         INSERT INTO users (name, email, phone, password_hash, role)
+         VALUES (
+           'Admin User',
+           'admin@yourcompany.com',
+           '9999999999',
+           '$2b$10$...your_bcrypt_hash...',
+           'admin'
+         );
+
+       To generate a bcrypt hash, run in Node.js:
+         node -e "const b=require('bcrypt');b.hash('YourPassword123',10).then(h=>console.log(h))"
+
+    b) Seed holidays (optional):
+         node backend/seed_holidays_2026.js
+
+--- STEP 9: Build the Frontend ---
+From the project ROOT directory:
+
+    npm run build
+
+This creates the production bundle in the dist/ folder.
+
+--- STEP 10: Start the Application ---
+From the project ROOT directory:
+
+    npm start
+
+This runs: node backend/server.js
+The server starts on port 5000 (default) and serves both the API and
+the built frontend from dist/.
+
+Open your browser and visit: http://localhost:5000
+
+================================================================================
+5. ENVIRONMENT CONFIGURATION (.env FILES)
+================================================================================
+
+--- FILE 1: .env (Root Directory) ---
+This file contains frontend (VITE_) and shared configuration.
+
+Copy this template and fill in your values:
+
+.........................................................................
+# ── Frontend Configuration ──
+VITE_API_URL=http://localhost:5000
+
+# ── EmailJS (Frontend email sending) ──
+# Get these from https://dashboard.emailjs.com
+VITE_EMAILJS_SERVICE_ID=your_emailjs_service_id
+VITE_EMAILJS_TEMPLATE_ID=your_emailjs_template_id
+VITE_EMAILJS_PUBLIC_KEY=your_emailjs_public_key
+
+# ── Super Admin Access ──
+# Comma-separated list of emails that get Super Admin privileges
+VITE_SUPER_ADMIN_EMAIL=admin@yourcompany.com,ceo@yourcompany.com
+
+# ── Database Configuration (shared with backend) ──
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_NAME=ttl_support_tool
+
+# ── MongoDB Connection ──
+MONGO_URI=mongodb://localhost:27017/ttl_support_tool
+
+# ── JWT Secret ──
+JWT_SECRET=your_super_secret_jwt_key_change_this
+
+# ── Email Credentials (for OTP / notifications) ──
+EMAIL_USER=your_email@gmail.com
+EMAIL_PASS=your_gmail_app_password
+
+# ── Google Drive Configuration ──
+GOOGLE_SERVICE_ACCOUNT_PATH=backend/credentials/google-drive-service-account.json
+GOOGLE_DRIVE_FOLDER_ID_TICKETS=your_google_drive_folder_id_for_tickets
+GOOGLE_DRIVE_FOLDER_ID_ATTENDANCE=your_google_drive_folder_id_for_attendance
+GOOGLE_DRIVE_FOLDER_ID_SALES=your_google_drive_folder_id_for_sales
+
+# ── Customer-Specific Google Drive Folder IDs ──
+# Map customer names (lowercase) to specific Drive folder IDs
+GOOGLE_DRIVE_FOLDER_ID_CUSTOMER_CUSTOMERNAME=folder_id_here
+GOOGLE_DRIVE_FOLDER_ID_CUSTOMER_OTHERS=default_fallback_folder_id
+
+# ── WhatsApp API (Optional) ──
+WHATSAPP_API_URL=https://graph.facebook.com/v17.0/YOUR_PHONE_NUMBER_ID/messages
+WHATSAPP_TOKEN=your_whatsapp_api_token
+.........................................................................
+
+
+--- FILE 2: backend/.env (Backend Directory) ---
+This file is loaded FIRST by the backend and can override root .env values.
+It should contain backend-specific secrets.
+
+.........................................................................
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_NAME=ttl_support_tool
+
+MONGO_URI=mongodb://localhost:27017/ttl_support_tool
+
+JWT_SECRET=your_super_secret_jwt_key_change_this
+
+EMAIL_USER=your_email@gmail.com
+EMAIL_PASS=your_gmail_app_password
+
+GOOGLE_SERVICE_ACCOUNT_PATH=backend/credentials/google-drive-service-account.json
+GOOGLE_DRIVE_FOLDER_ID_TICKETS=your_folder_id
+.........................................................................
+
+
+IMPORTANT SECURITY NOTES:
+- NEVER commit .env files to Git. Both are listed in .gitignore.
+- For Gmail: Use an "App Password" (not your regular password).
+  Go to: Google Account > Security > 2-Step Verification > App passwords
+- The JWT_SECRET should be a long random string (32+ characters).
+- Only variables prefixed with VITE_ are exposed to the browser bundle.
+  Database credentials (DB_PASSWORD, etc.) are NOT exposed to the frontend.
+
+================================================================================
+6. DATABASE SETUP - MySQL (COMPLETE SCHEMA)
+================================================================================
+Database Name: ttl_support_tool
+Connection Timezone: +05:30 (IST - Indian Standard Time)
+
+Run these SQL statements in order, or use the provided init scripts
+(see Step 5 in Installation).
+
+--- TABLE 1: users ---
+Purpose: Stores all user accounts (Engineers, Admins, Sales)
+
+    CREATE TABLE IF NOT EXISTS users (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) NOT NULL UNIQUE,
+        phone VARCHAR(20),
+        password_hash VARCHAR(255) NOT NULL,
+        role ENUM('sales', 'engineer', 'admin') DEFAULT 'engineer',
+        profile_picture LONGTEXT,
+        home_address TEXT,
+        aadhar_number VARCHAR(20),
+        pan_number VARCHAR(20),
+        blood_group VARCHAR(10),
+        emergency_contact VARCHAR(255),
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
++-------------------+--------------+------+-----+-------------------+
+| Column            | Type         | Null | Key | Default           |
++-------------------+--------------+------+-----+-------------------+
+| id                | INT          | NO   | PRI | AUTO_INCREMENT    |
+| name              | VARCHAR(255) | NO   |     |                   |
+| email             | VARCHAR(255) | NO   | UNI |                   |
+| phone             | VARCHAR(20)  | YES  |     | NULL              |
+| password_hash     | VARCHAR(255) | NO   |     |                   |
+| role              | ENUM         | YES  |     | 'engineer'        |
+| profile_picture   | LONGTEXT     | YES  |     | NULL              |
+| home_address      | TEXT         | YES  |     | NULL              |
+| aadhar_number     | VARCHAR(20)  | YES  |     | NULL              |
+| pan_number        | VARCHAR(20)  | YES  |     | NULL              |
+| blood_group       | VARCHAR(10)  | YES  |     | NULL              |
+| emergency_contact | VARCHAR(255) | YES  |     | NULL              |
+| created_at        | DATETIME     | YES  |     | CURRENT_TIMESTAMP |
++-------------------+--------------+------+-----+-------------------+
+
+
+--- TABLE 2: tickets ---
+Purpose: Core ticket/issue tracking table
+
+    CREATE TABLE IF NOT EXISTS tickets (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ticket_number VARCHAR(50) UNIQUE,
+        severity ENUM('Critical', 'High', 'Medium', 'Low'),
+        ticket_type VARCHAR(50),
+        technology_domain VARCHAR(100),
+        customer_name VARCHAR(255),
+        customer_serial_no VARCHAR(100),
+        tsg_id VARCHAR(50),
+        csp_id VARCHAR(50),
+        contact_name VARCHAR(255) NOT NULL,
+        contact_phone VARCHAR(50),
+        contact_email VARCHAR(255),
+        assigned_engineer VARCHAR(255),
+        engineer_phone VARCHAR(50),
+        engineer_email VARCHAR(255),
+        issue_subject VARCHAR(255),
+        issue_description TEXT,
+        oem_tac_involved BOOLEAN DEFAULT FALSE,
+        tac_case_number VARCHAR(50),
+        engineer_remarks TEXT,
+        problem_resolution TEXT,
+        rough_notes TEXT,
+        reference_url VARCHAR(255),
+        open_date DATETIME NOT NULL,
+        close_date DATETIME,
+        status ENUM('Open', 'In Progress', 'Pending from Customer', 'Closed')
+               DEFAULT 'Open',
+        created_by INT,
+        timeline JSON,
+        FOREIGN KEY (created_by) REFERENCES users(id)
+    );
+
+Ticket Number Format: TTL + DDMMYY + 4-digit sequence
+  Example: TTL2205260001 (1st ticket on 22 May 2026)
+
+Timeline JSON Structure:
+  [
+    {
+      "date": "2026-05-22T11:55:38.793Z",   // ISO 8601 UTC timestamp
+      "event": "Ticket created",              // Event description
+      "user": "Admin User",                   // Who performed the action
+      "type": "create"                        // "create" | "update" | "assign"
+    }
+  ]
+
+
+--- TABLE 3: ticket_attachments ---
+Purpose: File attachments linked to tickets
+
+    CREATE TABLE IF NOT EXISTS ticket_attachments (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ticket_id INT,
+        file_name VARCHAR(255),
+        file_path TEXT,
+        file_type VARCHAR(50),
+        file_size INT,
+        uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (ticket_id) REFERENCES tickets(id) ON DELETE CASCADE
+    );
+
+
+--- TABLE 4: approval ---
+Purpose: Ticket access request management (engineer requests to view tickets)
+
+    CREATE TABLE IF NOT EXISTS approval (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ticket_id INT NOT NULL,
+        requester_id INT NOT NULL,
+        access BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (ticket_id) REFERENCES tickets(id) ON DELETE CASCADE,
+        FOREIGN KEY (requester_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+
+--- TABLE 5: customers ---
+Purpose: Customer/client master data
+
+    CREATE TABLE IF NOT EXISTS customers (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(255) NOT NULL UNIQUE,
+        serial_no VARCHAR(100),
+        unique_id VARCHAR(100),
+        contact_name VARCHAR(255),
+        phone VARCHAR(20),
+        email VARCHAR(255),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    );
+
+
+--- TABLE 6: customer_serials ---
+Purpose: Multiple serial numbers per customer
+
+    CREATE TABLE IF NOT EXISTS customer_serials (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        customer_id INT NOT NULL,
+        serial_no VARCHAR(255) NOT NULL,
+        unique_id VARCHAR(255),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+    );
+
+
+--- TABLE 7: customer_contacts ---
+Purpose: Multiple contact persons per customer
+
+    CREATE TABLE IF NOT EXISTS customer_contacts (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        customer_id INT NOT NULL,
+        contact_name VARCHAR(255) NOT NULL,
+        phone VARCHAR(20),
+        email VARCHAR(255),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+    );
+
+
+--- TABLE 8: assets ---
+Purpose: Company asset tracking (laptops, monitors, etc.)
+
+    CREATE TABLE IF NOT EXISTS assets (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        asset_type VARCHAR(100) NOT NULL,
+        model_no VARCHAR(255),
+        serial_no VARCHAR(255),
+        given_date DATE,
+        return_date DATE,
+        status ENUM('assigned', 'returned', 'damaged') DEFAULT 'assigned',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+
+--- TABLE 9: expense_claims ---
+Purpose: Expense claim headers (auto-created on server start)
+
+    CREATE TABLE IF NOT EXISTS expense_claims (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        claim_number VARCHAR(50) UNIQUE,
+        employee_id INT NOT NULL,
+        report_name VARCHAR(255) NOT NULL,
+        total_amount DECIMAL(10,2) NOT NULL,
+        currency VARCHAR(10) DEFAULT 'INR',
+        status ENUM('Pending', 'Approved', 'Rejected', 'Draft', 'Submitted')
+               DEFAULT 'Draft',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        rejection_reason TEXT DEFAULT NULL,
+        FOREIGN KEY (employee_id) REFERENCES users(id)
+    );
+
+Claim Number Format: CLM-YYYYMMDD-0001
+
+
+--- TABLE 10: expense_items ---
+Purpose: Individual line items within an expense claim
+
+    CREATE TABLE IF NOT EXISTS expense_items (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        claim_id INT NOT NULL,
+        expense_type VARCHAR(100) NOT NULL,
+        mode_of_transport VARCHAR(100),
+        transaction_date DATE NOT NULL,
+        business_purpose TEXT,
+        vendor_name VARCHAR(255),
+        city VARCHAR(100),
+        payment_type VARCHAR(100),
+        amount DECIMAL(10,2) NOT NULL,
+        billable BOOLEAN DEFAULT FALSE,
+        project_no VARCHAR(50),
+        event VARCHAR(100),
+        domestic_intl ENUM('Domestic', 'International') DEFAULT 'Domestic',
+        receipt_path VARCHAR(500),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (claim_id) REFERENCES expense_claims(id) ON DELETE CASCADE
+    );
+
+
+--- TABLE 11: sales_opportunities ---
+Purpose: Sales pipeline header table
+
+    CREATE TABLE IF NOT EXISTS sales_opportunities (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        opportunity_name VARCHAR(255) NOT NULL,
+        customer_name VARCHAR(255) NOT NULL,
+        customer_address TEXT,
+        customer_contact_person VARCHAR(255),
+        customer_email VARCHAR(255),
+        ttl_sales_name VARCHAR(255),
+        ttl_contact_number VARCHAR(50),
+        ttl_email VARCHAR(255),
+        technical_owner VARCHAR(255),
+        product VARCHAR(100),
+        oem VARCHAR(100),
+        distributor_name VARCHAR(255),
+        distributor_contact VARCHAR(255),
+        distributor_email VARCHAR(255),
+        current_stage INT DEFAULT 1,
+        stage_status VARCHAR(50) DEFAULT 'In Progress',
+        stage_data JSON,
+        created_by INT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    );
+
+
+--- TABLES 12-18: sales_stage_1 through sales_stage_7 ---
+Purpose: Detailed stage-specific data for the 7-stage sales pipeline.
+Each table has an opportunity_id FK to sales_opportunities(id).
+Run: node backend/setup_new_sales_schema.js
+(See the script for the full column definitions of each stage table.)
+
+Stage 1: Qualification & Discovery
+Stage 2: Tech Presentation / Building Mindshare
+Stage 3: POC / POV + Tech Solution + BOQ
+Stage 4: Commercial Proposal / Negotiation / PO
+Stage 5: Ordering / Product Delivery
+Stage 6: Implementation & Sign-Off
+Stage 7: Invoice & Payment Collection
+
+
+--- TABLE 19: sales_approvals ---
+Purpose: Sales pipeline approval tracking (auto-created on server start)
+
+    CREATE TABLE IF NOT EXISTS sales_approvals (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        opportunity_id INT NOT NULL,
+        requester_id INT NOT NULL,
+        status ENUM('Pending', 'Approved', 'Rejected') DEFAULT 'Pending',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY unique_request (opportunity_id)
+    );
+
+
+================================================================================
+7. DATABASE SETUP - MongoDB (COLLECTIONS & MODELS)
+================================================================================
+Database Name: ttl_support_tool (or as specified in MONGO_URI)
+Connection: Defined in backend/config/mongo.js
+
+MongoDB is used for Attendance, Worklogs, Leaves, Comp-offs, Holidays,
+and Employee profiles (synced separately from MySQL users).
+
+All collections are auto-created by Mongoose when data is first inserted.
+No manual collection creation is required.
+
+--- Collection: mongousers ---
+Model File: backend/models/mongo/User.js
+Fields:
+  fullName          String (required)
+  employeeId        String (required, unique)
+  email             String (required, unique)
+  phoneNumber       String
+  profilePicture    String (base64)
+  homeAddress       String
+  aadharNumber      String
+  panNumber         String
+  bloodGroup        String
+  emergencyContact  String
+  passwordHash      String (required, hidden by default)
+  role              Enum: 'employee' | 'admin' | 'sales'
+  paidLeaves        Number (default: 12)
+  createdAt         Date (auto)
+  updatedAt         Date (auto)
+
+--- Collection: punchclocks ---
+Model File: backend/models/mongo/PunchClock.js
+Fields:
+  userId            ObjectId (ref: MongoUser, required)
+  date              String "YYYY-MM-DD" (required)
+  punchIn           Date (required)
+  punchOut          Date (default: null)
+  totalMinutes      Number (default: 0)
+  workLocation      Enum: 'Work from Home' | 'Office' | 'Client'
+  missedPunchOut    Boolean (default: false)
+Indexes: { userId, date } unique compound index
+
+--- Collection: worklogs ---
+Model File: backend/models/mongo/Worklog.js
+Fields:
+  userId            ObjectId (ref: MongoUser, required)
+  date              String "YYYY-MM-DD" (required)
+  fromTime          String "HH:MM" (required)
+  toTime            String "HH:MM" (required)
+  durationMinutes   Number (required)
+  activity          String (required)
+  customer          String
+  ticketId          String
+
+--- Collection: leaves ---
+Model File: backend/models/mongo/Leave.js
+Fields:
+  userId            ObjectId (ref: MongoUser, required)
+  startDate         Date (required)
+  endDate           Date (required)
+  leaveType         Enum: 'Full Day' | 'Half Day - Morning' | 'Half Day - Afternoon'
+  reason            String
+  status            Enum: 'Pending' | 'Approved' | 'Rejected' (default: Pending)
+  adminRemarks      String
+
+--- Collection: compoffrequests ---
+Model File: backend/models/mongo/CompOffRequest.js
+Fields:
+  userId            ObjectId (ref: MongoUser, required)
+  workDate          Date (required)
+  reason            String (required)
+  status            Enum: 'Pending' | 'Approved' | 'Rejected' (default: Pending)
+  adminRemarks      String
+
+--- Collection: holidays ---
+Model File: backend/models/mongo/Holiday.js
+Fields:
+  name              String (required)
+  date              Date (required)
+  type              Enum: 'national' | 'company' | 'optional'
+  description       String
+
+--- Collection: regularizations ---
+Model File: backend/models/mongo/Regularization.js
+Fields:
+  userId            ObjectId (ref: MongoUser, required)
+  date              String "YYYY-MM-DD" (required)
+  punchIn           String (required)
+  punchOut          String (required)
+  workLocation      Enum: 'Work from Home' | 'Office' | 'Client'
+  reason            String (required)
+  status            Enum: 'Pending' | 'Approved' | 'Rejected' (default: Pending)
+  adminRemarks      String
+
+--- Collection: holidayworkpermissions ---
+Model File: backend/models/mongo/HolidayWorkPermission.js
+Fields:
+  userId            ObjectId (ref: MongoUser, required)
+  date              Date (required)
+  reason            String (required)
+  status            Enum: 'Pending' | 'Approved' | 'Rejected' (default: Pending)
+
+================================================================================
+8. GOOGLE DRIVE INTEGRATION SETUP
+================================================================================
+The application can upload ticket attachments, attendance exports, and
+sales documents to Google Drive automatically.
+
+SETUP STEPS:
+1. Go to Google Cloud Console (https://console.cloud.google.com)
+2. Create a new project or select an existing one
+3. Enable the "Google Drive API"
+4. Go to IAM & Admin > Service Accounts
+5. Create a new Service Account
+6. Generate a JSON key for the service account
+7. Save the JSON key file as:
+     backend/credentials/google-drive-service-account.json
+8. In Google Drive, create folders for:
+   - Tickets
+   - Attendance
+   - Sales
+   - Customer-specific folders (one per customer)
+9. Share each folder with the service account email
+   (found in the JSON key: "client_email" field)
+10. Copy each folder's ID from the URL and add to your .env file
+
+IMPORTANT: The credentials/ folder is in .gitignore and will NOT be
+committed to Git. Each developer must set up their own credentials.
+
+If Google Drive is not configured, file attachments will be stored
+locally in the backend/uploads/ directory as a fallback.
+
+================================================================================
+9. EMAILJS CONFIGURATION
+================================================================================
+EmailJS is used on the FRONTEND to send template-based emails
+(ticket creation notifications to customers, etc.).
+
+SETUP STEPS:
+1. Go to https://www.emailjs.com and create a free account
+2. Add an Email Service (e.g., Gmail) in the "Email Services" section
+3. Create an Email Template in the "Email Templates" section
+4. Copy your credentials:
+   - Service ID → VITE_EMAILJS_SERVICE_ID
+   - Template ID → VITE_EMAILJS_TEMPLATE_ID
+   - Public Key (from Account > General) → VITE_EMAILJS_PUBLIC_KEY
+5. Add these to your root .env file
+
+The BACKEND also uses Nodemailer for server-side emails (OTP for password
+reset, claim approvals). Configure EMAIL_USER and EMAIL_PASS in .env.
+Use a Gmail App Password (not your regular password).
+
+================================================================================
+10. RUNNING THE APPLICATION
+================================================================================
+
+--- DEVELOPMENT MODE (Hot Reload) ---
+
+Terminal 1 - Start the backend:
+    cd backend
+    npm run dev
+    (This uses nodemon for auto-restart on file changes)
+    Backend runs on: http://localhost:5000
+
+Terminal 2 - Start the frontend dev server:
+    npm run dev
+    (This starts the Vite dev server with HMR)
+    Frontend runs on: http://localhost:5173
+
+In development mode, set VITE_API_URL=http://localhost:5000 in .env
+so the frontend knows where the backend API lives.
+
+
+--- PRODUCTION MODE ---
+
+Step 1 - Build the frontend:
+    npm run build
+
+Step 2 - Start the server:
+    npm start
+    (or: node backend/server.js)
+
+The Express server serves the built frontend from dist/ and the API
+from /api/*. Everything runs on port 5000.
+
+Open: http://localhost:5000
+
+
+--- ACCESSING FROM OTHER DEVICES ON LAN ---
+The server binds to 0.0.0.0, so it is accessible from any device on
+the same network. Use the host machine's IP address:
+
+    http://192.168.x.x:5000
+
+The Vite config has allowedHosts for:
+  - localhost
+  - ticket.tutelartechlabs.com
+  - tutelartechlabs.com
+
+================================================================================
+11. PROJECT FOLDER STRUCTURE
+================================================================================
+
+TTL_Support_Tool/
+├── .env                        # Root environment variables (frontend + shared)
+├── .env.example                # Template for .env (safe to commit)
+├── .gitignore                  # Git ignore rules
+├── index.html                  # Vite entry point HTML
+├── package.json                # Frontend dependencies & scripts
+├── package-lock.json           # Locked dependency versions
+├── vite.config.js              # Vite build & dev server configuration
+├── tailwind.config.js          # Tailwind CSS configuration
+├── postcss.config.js           # PostCSS configuration
+├── eslint.config.js            # ESLint configuration
+├── documentation_workflow.txt  # This documentation file
+├── README.md                   # Basic project readme
+│
+├── dist/                       # Production build output (generated by npm run build)
+│
+├── public/                     # Static public assets
+│
+├── uploads/                    # Local file upload storage (fallback)
+│
+├── src/                        # ── FRONTEND SOURCE CODE ──
+│   ├── main.jsx                # React entry point
+│   ├── App.jsx                 # Main app with React Router
+│   ├── App.css                 # Global app styles
+│   ├── index.css               # Tailwind base imports & custom styles
+│   │
+│   ├── api/                    # API helper functions
+│   ├── assets/                 # Static assets (images, logos)
+│   ├── context/                # React Context providers (ThemeContext, etc.)
+│   ├── utils/                  # Utility functions (time.js, superAdmin.js)
+│   ├── pages/                  # Top-level page components
+│   │
+│   ├── components/             # ── UI COMPONENTS ──
+│   │   ├── admin/              # Admin Dashboard, admin-only views
+│   │   ├── auth/               # Login, Signup, Forgot Password
+│   │   ├── common/             # Shared components (Layout, Sidebar, etc.)
+│   │   ├── engineer/           # Engineer Dashboard
+│   │   ├── profile/            # User profile settings
+│   │   ├── sales/              # Sales pipeline views
+│   │   └── tickets/            # Ticket creation, details, table
+│   │
+│   └── modules/                # ── FEATURE MODULES ──
+│       ├── attendance/         # Punch clock, worklogs, calendar, leaves
+│       ├── reimbursement/      # Expense claim forms & history
+│       └── assets/             # Asset management views
+│
+├── backend/                    # ── BACKEND SOURCE CODE ──
+│   ├── .env                    # Backend-specific environment variables
+│   ├── .gitignore              # Backend git ignore rules
+│   ├── package.json            # Backend dependencies
+│   ├── server.js               # Express server entry point
+│   │
+│   ├── config/                 # Database configurations
+│   │   ├── db.js               # MySQL connection pool
+│   │   └── mongo.js            # MongoDB connection
+│   │
+│   ├── controllers/            # Route handlers (business logic)
+│   │   ├── authController.js   # Login, signup, password reset
+│   │   ├── ticketController.js # Ticket CRUD & dashboard
+│   │   ├── approvalController.js # Ticket access approvals
+│   │   ├── customerController.js # Customer management
+│   │   ├── assetController.js  # Asset tracking
+│   │   ├── salesController.js  # Sales pipeline CRUD
+│   │   ├── salesApprovalController.js # Sales stage approvals
+│   │   ├── reimbursementController.js # Expense claims
+│   │   └── mongo/              # MongoDB-based controllers (attendance, etc.)
+│   │
+│   ├── routes/                 # Express route definitions
+│   │   ├── authRoutes.js       # /api/auth/*
+│   │   ├── ticketRoutes.js     # /api/tickets/*
+│   │   ├── approvalRoutes.js   # /api/approvals/*
+│   │   ├── customerRoutes.js   # /api/customers/*
+│   │   ├── assetRoutes.js      # /api/assets/*
+│   │   ├── salesRoutes.js      # /api/sales/*
+│   │   ├── salesApprovalRoutes.js # /api/sales-approvals/*
+│   │   ├── reimbursementRoutes.js # /api/reimbursement/*
+│   │   └── mongoRoutes.js      # /api/* (attendance, worklogs, leaves, etc.)
+│   │
+│   ├── models/                 # Database models
+│   │   └── mongo/              # Mongoose schemas (see Section 7)
+│   │
+│   ├── middlewares/            # Express middlewares (auth verification, etc.)
+│   ├── services/               # Background services
+│   │   ├── googleDriveService.js # Google Drive file upload
+│   │   ├── midnightPunchCleanup.js # Cron: auto-close missed punches
+│   │   └── whatsappService.js  # WhatsApp notifications
+│   │
+│   ├── utils/                  # Backend utility functions
+│   ├── credentials/            # Google Drive service account JSON (gitignored)
+│   ├── uploads/                # Temporary file upload directory
+│   ├── scripts/                # Database migration & setup scripts
+│   ├── init_db.js              # Core table initialization
+│   ├── create_sales_table.js   # Sales opportunities table setup
+│   └── setup_new_sales_schema.js # Sales stage tables setup
+
+================================================================================
+12. TECHNOLOGY STACK
+================================================================================
+
+FRONTEND:
+  - React.js 18 (via Vite 5 for fast bundling and development)
+  - Tailwind CSS 3 (for utility-first styling and responsive design)
+  - Lucide React (for modern iconography)
+  - Recharts (for data visualization on dashboards)
+  - React Router DOM 6 (for client-side navigation)
+  - React Hook Form + Zod (for form validation)
+  - React Hot Toast (for toast notifications)
+  - React Datepicker + date-fns (for date manipulation and UI)
+  - FullCalendar React (for attendance calendar view)
+  - Canvas Confetti (for celebration animations)
+  - Axios (for HTTP requests)
+  - @emailjs/browser (for frontend email sending)
+
+BACKEND:
+  - Node.js 18+ with Express.js 4 (RESTful API framework)
+  - MySQL 8 via mysql2/promise (Primary relational database)
+  - MongoDB 6 via Mongoose 8 (NoSQL for attendance & HR data)
+  - JWT (jsonwebtoken) & bcrypt (for secure authentication)
+  - Nodemailer (for server-side email sending)
+  - Multer 2 (for multipart file upload handling)
+  - googleapis (for Google Drive API integration)
+  - Helmet (for HTTP security headers)
+  - CORS (for cross-origin resource sharing)
+  - express-rate-limit (for API rate limiting)
+  - node-cron (for scheduled background tasks)
+  - ExcelJS (for Excel export generation)
+  - PDFKit (for PDF report generation)
+  - Archiver (for ZIP file creation)
+  - Zod (for server-side schema validation)
+  - Resend (alternative email sending)
+  - Axios (for outbound HTTP requests / WhatsApp API)
+
+================================================================================
+13. AUTHENTICATION & USER MANAGEMENT
+================================================================================
+
+SIGN IN:
+- All users log in via the Login Page using email + password.
+- On success, a JWT token is generated (30-day expiry) and stored in
+  localStorage along with user details (role, email, name, ID).
+
+FORGOT PASSWORD:
+- Available on the login screen.
+- Users enter their email and receive a 6-digit OTP via Nodemailer.
+- OTP is valid for 5 minutes and stored in server memory.
+- After verifying OTP, users can set a new password.
+
+SIGN UP / USER CREATION:
+- Self-registration is DISABLED for security.
+- ONLY Admins can create new user accounts.
+- Managed via "Team Management → Employee Management" in Admin Dashboard.
+- When creating a user, the admin assigns a role (Engineer, Admin, or Sales).
+
+ROLES & PRIVILEGES:
+  1. Engineer: Standard user. Can view assigned tickets, mark attendance,
+     log daily work, apply for leaves, and submit expense claims.
+  2. Sales: Specialized role for managing sales opportunities and pipelines.
+     The sales workflow is fully self-service (no admin approval bottleneck).
+  3. Admin: Elevated privileges. Can view ALL tickets, manage users,
+     approve/reject requests, and view global statistics.
+  4. Super Admin: Ultimate privileges. Defined by the VITE_SUPER_ADMIN_EMAIL
+     environment variable.
+     - Unrestricted access to all modules
+     - Can view and approve Expense/Reimbursement Claims globally
+     - Exclusive right to permanently hard-delete tickets
+     - Can override standard workflow restrictions
+     - Full visibility into every employee's worklogs, profiles, and data
+
+================================================================================
+14. MODULES & COMPONENTS BREAKDOWN
+================================================================================
+
+A. DASHBOARDS
+   - Engineer Dashboard:
+     Shows tickets assigned to the logged-in engineer with quick metrics.
+   - Admin Dashboard:
+     Central command center with Overview Tab (charts, filters, CSV export)
+     and Approvals Tab (leaves, comp-offs, regularizations, reimbursements).
+   - Sales Dashboard:
+     Sales pipeline overview with 7-stage opportunity tracking.
+
+B. TICKET MANAGEMENT
+   - Create Ticket: Comprehensive form with customer details, severity,
+     technology domain, attachments. "Internal" type bypasses some validations.
+   - Ticket Details View: Full history, live timers (open duration, pending
+     customer duration), comments, status updates, file uploads.
+   - Ticket Number Format: TTLDDMMYY0001
+
+C. ATTENDANCE & WORKLOGS
+   - Punch Clock: Punch In (Office/WFH/Client) and Punch Out with live timer.
+   - Worklog Form: Log activities with from/to times, customer, ticket ID.
+   - Edit Privilege: Worklogs editable only on the same day (IST).
+   - Calendar View: Visual monthly attendance overview.
+   - Regularize: Request manual correction for missed punches.
+   - Midnight Cron: Auto-closes missed punch-outs at midnight IST.
+
+D. LEAVE & HOLIDAY MANAGEMENT
+   - Apply Leave: Select dates, leave type (Full/Half day), admin approval.
+   - My Leaves: View past requests and remaining balances.
+   - Comp Off: Request compensatory off for weekend/holiday work.
+   - Holiday Calendar: Global company holidays (admin-manageable).
+
+E. EXPENSE CLAIMS (REIMBURSEMENT)
+   - Create Claim: Submit expenses (Travel, Meals, etc.).
+   - Submission Window: 28th to last day of each month only.
+   - Export: Excel, PDF, and ZIP receipts download.
+   - Claims go to Admin/Super Admin for approval.
+
+F. KNOWLEDGE BASE
+   - Static pages with company SOPs, flowcharts, and reference links.
+
+G. USER PROFILE & SETTINGS
+   - Update name, phone, address, Aadhar, PAN, blood group, emergency contact.
+   - Change password. Upload profile picture.
+
+H. TEAM & RESOURCE MANAGEMENT (Admin Only)
+   - Employee Management: Create users, assign roles, reset passwords.
+   - Customer Management: Add/edit customers, serial numbers, contacts.
+   - Asset Management: Track company assets assigned to employees.
+
+I. SYSTEM UI & GLOBAL FEATURES
+   - Dynamic Sidebar: Adjusts based on user role.
+   - Dark / Light Mode: Toggle with persistent preference.
+   - CSV Export: Attendance, worklogs, tickets.
+   - Email Notifications: Automated emails on ticket creation/resolution.
+   - WhatsApp Notifications: Optional WhatsApp API integration.
+
+================================================================================
+15. ADMINISTRATOR PRIVILEGES & LOCATIONS
+================================================================================
+
+1. Team Management (Sidebar menu):
+   - Employee Management: Create new users, reset passwords, edit profiles.
+   - Customer Management: Add/Edit customer details and serial numbers.
+   - Asset Management: Track company assets.
+   - Holiday Management: Define the company calendar.
+
+2. Approvals (Admin Dashboard → Approvals Tab):
+   Dropdown interface for:
+   - Ticket Requests: Approve/Reject ticket access requests.
+   - Leave Approvals: Approve/Reject leave requests.
+   - Attendance Approvals: Approve/Reject regularization requests.
+   - Reimbursement Approvals: Review and approve expense claims.
+
+3. Ticket Oversight (Admin Dashboard → Overview Tab):
+   - Advanced filtering (Customer, Product, Engineer, Date range, Ticket ID).
+   - "Export CSV" for management reports.
+   - Delete tickets (Super Admin only).
+
+4. Global Visibility:
+   - View any employee's worklog, profile, and attendance data.
+
+================================================================================
+16. API ROUTES REFERENCE
+================================================================================
+
+--- Authentication ---
+POST   /api/auth/signup          Create new user (admin only)
+POST   /api/auth/login           Login and get JWT
+GET    /api/auth/users           Get all users
+GET    /api/auth/me              Get current logged-in user profile
+POST   /api/auth/forgot-password Send OTP to email
+POST   /api/auth/reset-password  Reset password with OTP
+
+--- Tickets ---
+GET    /api/tickets/dashboard    Get all tickets (dashboard view)
+GET    /api/tickets/:id          Get single ticket with attachments
+POST   /api/tickets              Create new ticket (multipart/form-data)
+PUT    /api/tickets/:id          Update ticket
+DELETE /api/tickets/:id          Delete ticket (Super Admin only)
+PUT    /api/tickets/:id/transfer Transfer/reassign ticket to another engineer
+
+--- Approvals (Ticket Access) ---
+POST   /api/approvals/request    Request access to a ticket
+GET    /api/approvals            Get all approval requests
+PUT    /api/approvals/:id        Update approval status
+DELETE /api/approvals/:id        Remove approval request
+GET    /api/approvals/my/:userId Get my approval statuses
+POST   /api/approvals/grant      Grant access directly (admin/owner)
+
+--- Sales ---
+POST   /api/sales                Create sales opportunity
+GET    /api/sales                Get all opportunities
+GET    /api/sales/:id            Get opportunity details
+PUT    /api/sales/:id            Update opportunity
+DELETE /api/sales/:id            Delete opportunity
+PUT    /api/sales/:id/stage      Update stage-specific data
+
+--- Sales Approvals ---
+POST   /api/sales-approvals/request    Request approval
+GET    /api/sales-approvals            Get all approvals
+PUT    /api/sales-approvals/:id        Update approval status
+GET    /api/sales-approvals/status/:id Get approval status
+
+--- Reimbursement ---
+POST   /api/reimbursement              Submit or save draft claim
+PUT    /api/reimbursement/:id/draft    Update existing draft
+GET    /api/reimbursement/my/:empId    Get employee's claims
+GET    /api/reimbursement/pending      Get pending claims (admin)
+GET    /api/reimbursement/:claimId/items  Get claim line items
+PUT    /api/reimbursement/:claimId/status Update claim status
+GET    /api/reimbursement/:claimId/export/excel  Export to Excel
+GET    /api/reimbursement/:claimId/export/pdf    Export to PDF
+GET    /api/reimbursement/:claimId/receipts/zip  Download receipts ZIP
+GET    /api/reimbursement/approved/expenses      Get approved expenses
+POST   /api/reimbursement/export/bulk            Bulk export items
+
+--- Customers ---
+GET    /api/customers            Get all customers
+POST   /api/customers            Create customer
+PUT    /api/customers/:id        Update customer
+DELETE /api/customers/:id        Delete customer
+
+--- Assets ---
+GET    /api/assets               Get all assets
+POST   /api/assets               Create asset
+PUT    /api/assets/:id           Update asset
+DELETE /api/assets/:id           Delete asset
+
+--- Attendance & HR (MongoDB-based, mounted at /api/) ---
+POST   /api/punch/in             Punch in
+POST   /api/punch/out            Punch out
+GET    /api/punch/status/:userId Get punch status
+GET    /api/attendance/:userId   Get attendance history
+POST   /api/worklogs             Create worklog entry
+GET    /api/worklogs/:userId     Get worklogs
+PUT    /api/worklogs/:id         Edit worklog (same day only)
+POST   /api/leaves               Apply for leave
+GET    /api/leaves/:userId       Get leave history
+PUT    /api/leaves/:id           Update leave status (admin)
+POST   /api/compoff              Apply for comp off
+GET    /api/holidays             Get all holidays
+POST   /api/holidays             Add holiday (admin)
+DELETE /api/holidays/:id         Delete holiday (admin)
+POST   /api/regularize           Submit regularization request
+GET    /api/regularizations      Get regularization requests (admin)
+PUT    /api/regularizations/:id  Update regularization status (admin)
+
+================================================================================
+17. TROUBLESHOOTING & COMMON ISSUES
+================================================================================
+
+ISSUE: "ER_ACCESS_DENIED_ERROR" when starting the server
+FIX:   Check your DB_USER and DB_PASSWORD in the .env file.
+       Make sure the MySQL user has access to the database.
+
+ISSUE: "ECONNREFUSED 127.0.0.1:3306"
+FIX:   MySQL server is not running. Start the MySQL service.
+       On Windows: Open Services > MySQL80 > Start.
+
+ISSUE: "MongoServerSelectionError: connect ECONNREFUSED"
+FIX:   MongoDB is not running. Start the MongoDB service.
+       On Windows: Open Services > MongoDB Server > Start.
+
+ISSUE: "EADDRINUSE :::5000"
+FIX:   Port 5000 is already in use. Either:
+       - Kill the existing process: Stop-Process -Id (Get-NetTCPConnection
+         -LocalPort 5000).OwningProcess
+       - Or change PORT in .env
+
+ISSUE: Ticket creation time shows 12:00:00 AM
+FIX:   Ensure the tickets table uses DATETIME (not DATE) for open_date
+       and close_date. Run: node backend/scripts/migrate_dates_to_datetime.js
+
+ISSUE: Frontend shows blank page after build
+FIX:   Make sure dist/ folder exists. Run: npm run build
+       Ensure server.js serves from the correct path: ../dist
+
+ISSUE: Google Drive upload fails silently
+FIX:   Check that:
+       1. credentials/google-drive-service-account.json exists
+       2. The Drive folder is shared with the service account email
+       3. GOOGLE_DRIVE_FOLDER_ID_TICKETS is set correctly in .env
+
+ISSUE: "bcrypt" installation fails on Windows
+FIX:   Install build tools: npm install --global windows-build-tools
+       Or install the pre-built version: npm install bcrypt --build-from-source
+
+ISSUE: EmailJS not sending emails
+FIX:   Verify VITE_EMAILJS_SERVICE_ID, VITE_EMAILJS_TEMPLATE_ID, and
+       VITE_EMAILJS_PUBLIC_KEY are correct in the root .env file.
+       Check EmailJS dashboard for error logs.
+
+================================================================================
+CONCLUSION
+================================================================================
+The TTL Support Tool is a self-contained ecosystem for IT Support and
+Operations. By enforcing role-based access, managers maintain oversight
+through the Admin Dashboard, while engineers and sales teams are empowered
+with streamlined, self-service workflows.
+
+For questions or issues, contact the development team or raise an issue
+on the GitHub repository.
+================================================================================

@@ -24,6 +24,40 @@ import {
   CartesianGrid,
 } from "recharts";
 
+// Helper to format values consistently, converting to Title Case for purely lowercase entries
+// but preserving mixed-case/acronyms.
+const formatFilterName = (str) => {
+  if (!str) return '';
+  const trimmed = str.trim();
+  const acronyms = ['TTL', 'NGFW', 'SOC', 'UAT', 'BCP', 'OEM', 'TAC', 'EDR', 'XDR', 'SIEM', 'SOAR', 'ASM', 'TIM', 'CSPM', 'CWP', 'CIEM', 'IAC', 'SASE', 'CASB'];
+  if (acronyms.includes(trimmed.toUpperCase())) {
+    return trimmed.toUpperCase();
+  }
+  if (trimmed === trimmed.toLowerCase()) {
+    return trimmed
+      .split(' ')
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  }
+  return trimmed;
+};
+
+// Helper to extract unique values case-insensitively
+const getUniqueFilterValues = (arr) => {
+  const seen = new Set();
+  const unique = [];
+  arr.forEach(val => {
+    if (!val) return;
+    const formatted = formatFilterName(val);
+    const lower = formatted.toLowerCase();
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      unique.push(formatted);
+    }
+  });
+  return unique.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+};
+
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const { theme } = useTheme();
@@ -90,7 +124,7 @@ export default function AdminDashboard() {
 
         const mappedTickets = ticketsData.map(t => ({
           ...t,
-          openDate: t.open_date ? new Date(t.open_date).toISOString().split('T')[0] : '',
+          openDate: t.open_date ? new Date(t.open_date).toLocaleDateString('en-CA') : '',
           type: t.ticket_type,
         }));
 
@@ -200,16 +234,20 @@ export default function AdminDashboard() {
   const isSuperAdminUser = userEmail && superAdminEmails.includes(userEmail);
 
   // Filter Logic
-  const uniqueCustomers = ['All', ...new Set(tickets.map(t => t.customer).filter(Boolean))];
-  const uniqueProducts = ['All', ...new Set(tickets.map(t => t.product).filter(Boolean))];
-  const uniqueEngineers = ['All', ...new Set(tickets.map(t => t.assigned_engineer).filter(Boolean))];
-  const uniqueStatuses = ['All', ...new Set(tickets.map(t => t.status).filter(Boolean))];
+  const uniqueCustomers = ['All', ...getUniqueFilterValues(tickets.map(t => t.customer))];
+  const uniqueProducts = ['All', ...getUniqueFilterValues(tickets.map(t => t.product))];
+  const uniqueEngineers = ['All', ...getUniqueFilterValues(tickets.map(t => t.assigned_engineer))];
+  const uniqueStatuses = ['All', ...getUniqueFilterValues(tickets.map(t => t.status))];
 
   const filteredTickets = tickets.filter(t => {
-    const matchCustomer = filterCustomer === 'All' || t.customer === filterCustomer;
-    const matchProduct = filterProduct === 'All' || t.product === filterProduct;
-    const matchEngineer = filterEngineer === 'All' || t.assigned_engineer === filterEngineer;
-    const matchStatus = filterStatus === 'All' || t.status === filterStatus;
+    const matchCustomer = filterCustomer === 'All' || 
+      (t.customer && formatFilterName(t.customer).toLowerCase() === filterCustomer.toLowerCase());
+    const matchProduct = filterProduct === 'All' || 
+      (t.product && formatFilterName(t.product).toLowerCase() === filterProduct.toLowerCase());
+    const matchEngineer = filterEngineer === 'All' || 
+      (t.assigned_engineer && formatFilterName(t.assigned_engineer).toLowerCase() === filterEngineer.toLowerCase());
+    const matchStatus = filterStatus === 'All' || 
+      (t.status && formatFilterName(t.status).toLowerCase() === filterStatus.toLowerCase());
     const s = searchTicketId.trim().toLowerCase();
     const matchSearch = s === '' || (String(t.ticket_number || '').toLowerCase().includes(s)) || String(t.id).includes(s);
 

@@ -25,7 +25,7 @@ export const getLeaveBalance = async (req, res, next) => {
 // @access  Private
 export const applyLeave = async (req, res, next) => {
   try {
-    const { leaveType, fromDate, toDate, reason, halfDayPeriod } = req.body;
+    const { leaveType, fromDate, toDate, reason } = req.body;
 
     if (!leaveType || !fromDate || !toDate) {
       return res.status(400).json({ success: false, message: 'Leave type, from date, and to date are required' });
@@ -37,9 +37,6 @@ export const applyLeave = async (req, res, next) => {
 
     // HalfDay-specific validation
     if (leaveType === 'HalfDay') {
-      if (!halfDayPeriod || !['Morning', 'Afternoon'].includes(halfDayPeriod)) {
-        return res.status(400).json({ success: false, message: 'Half day period must be Morning or Afternoon' });
-      }
       if (fromDate !== toDate) {
         return res.status(400).json({ success: false, message: 'From date and To date must be the same for a half day leave' });
       }
@@ -105,7 +102,6 @@ export const applyLeave = async (req, res, next) => {
       toDate,
       totalDays,
       reason: reason || '',
-      halfDayPeriod: leaveType === 'HalfDay' ? halfDayPeriod : null,
     });
 
     res.status(201).json({
@@ -197,10 +193,41 @@ export const reviewLeave = async (req, res, next) => {
       }
     }
 
+    // Deduct from paid leaves balance for standard leave types
+    if (status === 'Approved' && ['Planned', 'Sick', 'HalfDay'].includes(leave.leaveType)) {
+      const user = await User.findById(leave.userId);
+      if (user) {
+        user.paidLeaves = (user.paidLeaves ?? 12) - leave.totalDays;
+        await user.save();
+      }
+    }
+
     res.status(200).json({
       success: true,
       message: `Leave ${status.toLowerCase()} successfully`,
       data: { leave },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get all upcoming absences (approved leaves for all employees)
+// @route   GET /api/leave/upcoming-absences
+// @access  Private
+export const getUpcomingAbsences = async (req, res, next) => {
+  try {
+    const todayStr = new Date().toISOString().split('T')[0];
+    const leaves = await Leave.find({
+      status: 'Approved',
+      toDate: { $gte: todayStr }
+    })
+    .populate('userId', 'fullName email employeeId profilePicture')
+    .sort({ fromDate: 1 });
+
+    res.status(200).json({
+      success: true,
+      data: { leaves }
     });
   } catch (error) {
     next(error);

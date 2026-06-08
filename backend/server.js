@@ -34,9 +34,30 @@ app.use(helmet({
   contentSecurityPolicy: false, // Disable for easier local testing/external APIs if needed
   crossOriginResourcePolicy: false
 }));
-app.use(cors());
+app.use(cors({
+  origin: function(origin, callback) {
+    // Allow requests with no origin (same-origin, mobile apps, curl, Postman, etc.)
+    if (!origin) return callback(null, true);
+    // Whitelist: localhost on any port, staging domain on any port, any IP address
+    const allowed = [
+      /^https?:\/\/localhost(:\d+)?$/,
+      /^https?:\/\/127\.0\.0\.1(:\d+)?$/,
+      /^https?:\/\/ticket\.tutelartechlabs\.com(:\d+)?$/,
+      /^https?:\/\/tutelartechlabs\.com(:\d+)?$/,
+      /^https?:\/\/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d+)?$/  // Any IP address
+    ];
+    if (allowed.some(pattern => pattern.test(origin))) {
+      return callback(null, true);
+    }
+    callback(null, true); // Allow all origins as fallback for flexibility
+  },
+  credentials: true
+}));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+
+
 
 // Serve uploaded files
 app.use('/uploads', express.static('uploads'));

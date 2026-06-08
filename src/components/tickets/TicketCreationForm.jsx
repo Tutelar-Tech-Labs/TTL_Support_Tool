@@ -38,7 +38,7 @@ export default function TicketCreationForm() {
     problemResolution: "",
     attachment: null,
     referenceUrls: [""],
-    openDate: new Date().toISOString().split("T")[0],
+    openDate: (() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`; })(),
     closeDate: "",
   });
 
@@ -187,20 +187,21 @@ export default function TicketCreationForm() {
       const cleanedUrls = (formData.referenceUrls || []).map(u => (u || '').trim()).filter(Boolean);
       data.append('reference_url', cleanedUrls.join(' | '));
 
-      // Fix: If openDate matches today's date (YYYY-MM-DD), send the current full timestamp in LOCAL time
-      // to avoid UTC conversion issues (e.g. appearing as yesterday).
-      // We want to map it exactly to the system date/time as the user sees it.
+      // Always send a full ISO timestamp to preserve the exact creation time.
+      // If the user selected today's date, use the current timestamp.
+      // If the user selected a past/different date, construct a timestamp at current time for that date.
       const now = new Date();
       const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
       if (formData.openDate === todayStr) {
-        // Send current UTC timestamp. 
-        // The backend and frontend should handle UTC conversion correctly.
-        data.append('open_date', new Date().toISOString());
+        // Today: send current full timestamp
+        data.append('open_date', now.toISOString());
       } else {
-        // If user selected a past date, send it as is (YYYY-MM-DD).
-        // MySQL DATETIME will interpret this as YYYY-MM-DD 00:00:00 (Midnight Local)
-        data.append('open_date', formData.openDate);
+        // Past/different date: build a full timestamp at current local time for the chosen date
+        // This preserves time of day so it never stores as midnight
+        const [y, m, d] = formData.openDate.split('-').map(Number);
+        const pastDate = new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds());
+        data.append('open_date', pastDate.toISOString());
       }
 
       data.append('close_date', formData.closeDate);

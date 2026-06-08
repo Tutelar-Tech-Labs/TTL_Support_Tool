@@ -230,7 +230,7 @@ export const updateDraft = async (req, res) => {
             return res.status(400).json({ message: "Cannot edit non-draft claims" });
         }
 
-        const claimStatus = (status === 'Pending' || !status) ? 'Submitted' : status;
+        const claimStatus = status === 'Save Draft' ? 'Draft' : ((status === 'Pending' || !status) ? 'Submitted' : status);
 
         let items = [];
         try {

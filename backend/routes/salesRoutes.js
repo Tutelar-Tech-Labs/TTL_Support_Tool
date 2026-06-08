@@ -6,7 +6,8 @@ import {
   getOpportunities, 
   getOpportunityById, 
   updateOpportunity, 
-  uploadSalesDocument 
+  uploadSalesDocument,
+  deleteOpportunity
 } from "../controllers/salesController.js";
 
 const router = express.Router();
@@ -16,6 +17,7 @@ router.post("/", createOpportunity);
 router.get("/", getOpportunities);
 router.get("/:id", getOpportunityById);
 router.put("/:id", updateOpportunity);
+router.delete("/:id", deleteOpportunity);
 router.post("/:id/upload", upload.single("file"), uploadSalesDocument);
 
 export default router;
