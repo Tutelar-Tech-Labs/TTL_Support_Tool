@@ -80,14 +80,13 @@ export default function CustomerDetailDashboard() {
   });
 
   // Notes & Meetings State (Screen 7)
-  const [notesSubTab, setNotesSubTab] = useState("mom"); // mom, action-items, ai-summary, internal-notes
+  const [notesSubTab, setNotesSubTab] = useState("mom"); // mom, action-items, internal-notes
   const [showMomModal, setShowMomModal] = useState(false);
   const [momForm, setMomForm] = useState({
     meeting_title: "",
     meeting_date: new Date().toISOString().split("T")[0],
     participants: "",
     discussion: "",
-    ai_summary: "",
     internal_notes: "",
     actionItems: []
   });
@@ -474,7 +473,6 @@ export default function CustomerDetailDashboard() {
           meeting_date: new Date().toISOString().split("T")[0],
           participants: "",
           discussion: "",
-          ai_summary: "",
           internal_notes: "",
           actionItems: []
         });
@@ -1117,7 +1115,6 @@ export default function CustomerDetailDashboard() {
                       <th className="p-3">Department</th>
                       <th className="p-3">Email</th>
                       <th className="p-3">Mobile</th>
-                      <th className="p-3">Primary</th>
                       <th className="p-3 text-right">Actions</th>
                     </tr>
                   </thead>
@@ -1126,7 +1123,7 @@ export default function CustomerDetailDashboard() {
                       ?.filter(c => {
                         const term = searchContact.toLowerCase();
                         const matchesSearch = c.contact_name.toLowerCase().includes(term) || (c.email || "").toLowerCase().includes(term);
-                        const matchesDept = deptFilter === "All" || c.department === deptFilter;
+                        const matchesDept = deptFilter === "All" || (c.department || "IT").toLowerCase() === deptFilter.toLowerCase();
                         return matchesSearch && matchesDept;
                       })
                       .map((c) => (
@@ -1140,13 +1137,6 @@ export default function CustomerDetailDashboard() {
                           </td>
                           <td className="p-3 text-slate-500 font-mono text-xs">{c.email || "—"}</td>
                           <td className="p-3 text-slate-500 font-mono text-xs">{c.phone || "—"}</td>
-                          <td className="p-3">
-                            {c.is_primary ? (
-                              <span className="px-2 py-0.5 text-[9px] font-bold bg-indigo-50 border border-indigo-200 text-indigo-700 rounded dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30 uppercase tracking-wide">
-                                Yes
-                              </span>
-                            ) : "No"}
-                          </td>
                           <td className="p-3 text-right">
                             <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                               <button onClick={() => { setEditingContact(c); setContactForm(c); setShowContactModal(true); }} className="text-slate-500 hover:text-indigo-600">
@@ -1161,7 +1151,7 @@ export default function CustomerDetailDashboard() {
                       ))}
                     {(!customer.contacts || customer.contacts.length === 0) && (
                       <tr>
-                        <td colSpan="7" className="p-4 text-center text-slate-400 italic">No contacts registered</td>
+                        <td colSpan="6" className="p-4 text-center text-slate-400 italic">No contacts registered</td>
                       </tr>
                     )}
                   </tbody>
@@ -1455,7 +1445,6 @@ export default function CustomerDetailDashboard() {
                 {[
                   { id: "mom", label: "MOM" },
                   { id: "action-items", label: "Action Items" },
-                  { id: "ai-summary", label: "AI Summary" },
                   { id: "internal-notes", label: "Internal Notes" }
                 ].map(subTab => (
                   <button
@@ -1618,55 +1607,7 @@ export default function CustomerDetailDashboard() {
                 </div>
               )}
 
-              {/* AI Summary Sub-tab (Editable Manual Summaries) */}
-              {notesSubTab === "ai-summary" && (
-                <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-4">
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                    AI/Manual Customer Summaries
-                  </h2>
-                  <div className="space-y-4">
-                    {customer.moms?.map((mom) => (
-                      <div key={mom.id} className="p-4 border border-slate-150 dark:border-zinc-850 rounded-xl space-y-2">
-                        <div className="flex justify-between items-center border-b border-slate-100 dark:border-zinc-850 pb-1.5 mb-2">
-                          <span className="font-bold text-xs">{mom.meeting_title}</span>
-                          <span className="text-[10px] text-slate-400 font-mono">{new Date(mom.meeting_date).toLocaleDateString()}</span>
-                        </div>
-                        <label className="block text-[10px] font-bold uppercase text-slate-400">Meeting Summary / Action recap</label>
-                        <textarea
-                          rows={2}
-                          className="w-full mt-1 px-3 py-2 border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950/20 text-xs rounded-lg outline-none"
-                          value={mom.ai_summary || ""}
-                          placeholder="Type or edit the summary for this meeting here..."
-                          onChange={async (e) => {
-                            const val = e.target.value;
-                            // Optimistic update
-                            const nextMoms = [...customer.moms];
-                            const idx = nextMoms.findIndex(m => m.id === mom.id);
-                            if (idx !== -1) nextMoms[idx].ai_summary = val;
-                            setCustomer({ ...customer, moms: nextMoms });
-                          }}
-                          onBlur={async (e) => {
-                            try {
-                              await fetch(`${API_URL}/api/customers/${id}/moms/${mom.id}`, {
-                                method: "PUT",
-                                headers: { 
-                                  "Content-Type": "application/json",
-                                  Authorization: `Bearer ${localStorage.getItem("token")}`
-                                },
-                                body: JSON.stringify({ ...mom, ai_summary: e.target.value })
-                              });
-                              toast.success("Summary saved");
-                            } catch (_) {}
-                          }}
-                        />
-                      </div>
-                    ))}
-                    {(!customer.moms || customer.moms.length === 0) && (
-                      <p className="text-sm text-slate-400 italic">No meeting summaries available</p>
-                    )}
-                  </div>
-                </div>
-              )}
+
 
               {/* Internal Notes Sub-tab */}
               {notesSubTab === "internal-notes" && (
@@ -2007,10 +1948,7 @@ export default function CustomerDetailDashboard() {
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Discussion Summary *</label>
                 <textarea required rows={3} className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900 resize-none" placeholder="Details of the discussion..." value={momForm.discussion} onChange={e => setMomForm({...momForm, discussion: e.target.value})} />
               </div>
-              <div>
-                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">AI/Manual Summary</label>
-                <textarea rows={2} className="w-full px-3 py-2 border rounded-lg text-xs bg-white dark:bg-zinc-900 resize-none" placeholder="Provide meeting summary highlights..." value={momForm.ai_summary} onChange={e => setMomForm({...momForm, ai_summary: e.target.value})} />
-              </div>
+
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Internal Notes</label>
                 <textarea rows={2} className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900 resize-none" placeholder="Confidential/Internal observations..." value={momForm.internal_notes} onChange={e => setMomForm({...momForm, internal_notes: e.target.value})} />
