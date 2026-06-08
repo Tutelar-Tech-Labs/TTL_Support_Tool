@@ -432,7 +432,9 @@ export default function TicketDetailsView() {
           ticket_type: ticket.type,
           technology_domain: ticket.technologyDomain,
           close_date: now,
-          timeline: updatedTicket.timeline
+          timeline: updatedTicket.timeline,
+          oem_tac_involved: ticket.oemTacInvolved,
+          tac_case_number: ticket.tacCaseNumber
         })
       });
 
@@ -514,7 +516,9 @@ export default function TicketDetailsView() {
           reference_url: ticket.referenceUrl,
           ticket_type: ticket.type,
           technology_domain: ticket.technologyDomain,
-          timeline: updatedTimeline
+          timeline: updatedTimeline,
+          oem_tac_involved: ticket.oemTacInvolved,
+          tac_case_number: ticket.tacCaseNumber
         })
       });
 
@@ -633,7 +637,9 @@ export default function TicketDetailsView() {
           engineer_remarks: ticket.engineerRemarks,
           problem_resolution: ticket.problemResolution,
           rough_notes: ticket.roughNotes,
-          reference_url: ticket.referenceUrl
+          reference_url: ticket.referenceUrl,
+          oem_tac_involved: ticket.oemTacInvolved,
+          tac_case_number: ticket.tacCaseNumber
         })
       });
 
@@ -660,7 +666,10 @@ export default function TicketDetailsView() {
         const users = await res.json();
         const allUsersList = Array.isArray(users) ? users : [];
         setAllUsers(allUsersList);
-        const engs = allUsersList.filter(u => (u.role || '').toLowerCase() === 'engineer');
+        const engs = allUsersList.filter(u => {
+          const role = (u.role || '').toLowerCase();
+          return role === 'engineer' || role === 'admin';
+        });
         setEngineers(engs);
       } catch (e) {
         console.error("Failed to load engineers:", e);

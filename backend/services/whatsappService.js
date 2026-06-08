@@ -17,6 +17,13 @@ export const sendTicketAcknowledgement = async (
     const token = process.env.WHATSAPP_TOKEN;
     const phoneId = process.env.WHATSAPP_PHONE_ID;
 
+    // Helper to sanitize template parameters for WhatsApp API limitations
+    const sanitizeText = (text) => {
+      if (!text) return 'N/A';
+      // Remove newlines, tabs, and reduce multiple spaces to a single space
+      return String(text).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    };
+
     if (!token || !phoneId) {
       console.warn("⚠️ WhatsApp credentials missing. Skipping notification.");
       return false;
@@ -47,11 +54,11 @@ export const sendTicketAcknowledgement = async (
           {
             type: "body",
             parameters: [
-              { type: "text", text: contact_name },        // {{1}}
-              { type: "text", text: ticketId },            // {{2}}
-              { type: "text", text: issueDescription },    // {{3}}
-              { type: "text", text: assignedEngineer },    // {{4}}
-              { type: "text", text: engineerPhone }        // {{5}}
+              { type: "text", text: sanitizeText(contact_name) },        // {{1}}
+              { type: "text", text: sanitizeText(ticketId) },            // {{2}}
+              { type: "text", text: sanitizeText(issueDescription) },    // {{3}}
+              { type: "text", text: sanitizeText(assignedEngineer) },    // {{4}}
+              { type: "text", text: sanitizeText(engineerPhone) }        // {{5}}
             ]
           }
         ]

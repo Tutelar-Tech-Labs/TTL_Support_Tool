@@ -208,12 +208,19 @@ export default function CustomerManagement() {
     setIsModalOpen(true);
   };
 
-  const filteredCustomers = customers.filter(c => 
-    c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (c.contacts || []).some(con => con.contact_name.toLowerCase().includes(searchTerm.toLowerCase())) ||
-    (c.industry || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (c.sales_owner || "").toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredCustomers = customers.filter(c => {
+    const term = (searchTerm || "").toLowerCase().trim();
+    if (!term) return true;
+
+    const matchName = c.name ? c.name.toLowerCase().includes(term) : false;
+    const matchContact = (c.contacts || []).some(con => 
+      con.contact_name ? con.contact_name.toLowerCase().includes(term) : false
+    );
+    const matchIndustry = (c.industry || "").toLowerCase().includes(term);
+    const matchSalesOwner = (c.sales_owner || "").toLowerCase().includes(term);
+
+    return matchName || matchContact || matchIndustry || matchSalesOwner;
+  });
 
   const totalCustomers = customers.length;
   const activeCustomers = customers.filter(c => c.status === "Active" || c.status === "active").length;

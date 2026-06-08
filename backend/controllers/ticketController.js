@@ -393,6 +393,15 @@ export const getTicketById = async (req, res) => {
 export const updateTicket = async (req, res) => {
   try {
     const { id } = req.params;
+
+    // Safely map identifier to primary key integer to resolve TTL string vs ID mismatch
+    const [matching] = await db.query("SELECT * FROM tickets WHERE id = ? OR ticket_number = ?", [id, id]);
+    if (matching.length === 0) {
+      return res.status(404).json({ message: "Update rejected: Ticket identifier not found in DB." });
+    }
+    const currentTicket = matching[0];
+    const safeDbId = currentTicket.id;
+
     const {
       status, severity, issue_subject, issue_description,
       engineer_remarks, problem_resolution, timeline, rough_notes,
@@ -400,26 +409,50 @@ export const updateTicket = async (req, res) => {
       close_date, ticket_type, technology_domain
     } = req.body;
 
-    let parsedOemTac = oem_tac_involved === 'null' ? null : oem_tac_involved;
-    let parsedTacCase = tac_case_number === 'null' ? null : tac_case_number;
-    let parsedEngRemarks = engineer_remarks === 'null' ? null : engineer_remarks;
-    let parsedProbRes = problem_resolution === 'null' ? null : problem_resolution;
-    let parsedRoughNotes = rough_notes === 'null' ? null : rough_notes;
+    // Use value if present in request body, otherwise preserve database value
+    const finalStatus = status !== undefined ? status : currentTicket.status;
+    const finalSeverity = severity !== undefined ? severity : currentTicket.severity;
+    const finalSubject = issue_subject !== undefined ? issue_subject : currentTicket.issue_subject;
+    const finalDescription = issue_description !== undefined ? issue_description : currentTicket.issue_description;
+    const finalRefUrl = reference_url !== undefined ? reference_url : currentTicket.reference_url;
+    const finalTicketType = ticket_type !== undefined ? ticket_type : currentTicket.ticket_type;
+    const finalTechDomain = technology_domain !== undefined ? technology_domain : currentTicket.technology_domain;
+
+    let parsedOemTac = oem_tac_involved !== undefined 
+      ? (oem_tac_involved === 'null' ? null : oem_tac_involved) 
+      : currentTicket.oem_tac_involved;
+    let parsedTacCase = tac_case_number !== undefined 
+      ? (tac_case_number === 'null' ? null : tac_case_number) 
+      : currentTicket.tac_case_number;
+    let parsedEngRemarks = engineer_remarks !== undefined 
+      ? (engineer_remarks === 'null' ? null : engineer_remarks) 
+      : currentTicket.engineer_remarks;
+    let parsedProbRes = problem_resolution !== undefined 
+      ? (problem_resolution === 'null' ? null : problem_resolution) 
+      : currentTicket.problem_resolution;
+    let parsedRoughNotes = rough_notes !== undefined 
+      ? (rough_notes === 'null' ? null : rough_notes) 
+      : currentTicket.rough_notes;
 
     let query = `UPDATE tickets SET 
         status = ?, severity = ?, issue_subject = ?, issue_description = ?,
         engineer_remarks = ?, problem_resolution = ?, rough_notes = ?,
         oem_tac_involved = ?, tac_case_number = ?, reference_url = ?,
-        ticket_type = IFNULL(?, ticket_type), technology_domain = IFNULL(?, technology_domain)`;
+        ticket_type = ?, technology_domain = ?`;
 
-    const params = [status, severity, issue_subject, issue_description, parsedEngRemarks, parsedProbRes, parsedRoughNotes, parsedOemTac, parsedTacCase, reference_url, ticket_type, technology_domain];
+    const params = [
+      finalStatus, finalSeverity, finalSubject, finalDescription, 
+      parsedEngRemarks, parsedProbRes, parsedRoughNotes, 
+      parsedOemTac, parsedTacCase, finalRefUrl, 
+      finalTicketType, finalTechDomain
+    ];
 
     if (timeline) {
       query += `, timeline = ?`;
       params.push(typeof timeline === 'string' ? timeline : JSON.stringify(timeline));
     }
 
-    if (status === 'Closed') {
+    if (finalStatus === 'Closed') {
         if (close_date) {
             const d = new Date(close_date);
             const validDate = isNaN(d.getTime()) ? new Date() : d;
@@ -431,13 +464,6 @@ export const updateTicket = async (req, res) => {
     } else {
         query += `, close_date = NULL`;
     }
-
-    // Safely map identifier to primary key integer to resolve TTL string vs ID mismatch
-    const [matching] = await db.query("SELECT id FROM tickets WHERE id = ? OR ticket_number = ?", [id, id]);
-    if (matching.length === 0) {
-      return res.status(404).json({ message: "Update rejected: Ticket identifier not found in DB." });
-    }
-    const safeDbId = matching[0].id;
     
     query += ` WHERE id = ?`;
     params.push(safeDbId);

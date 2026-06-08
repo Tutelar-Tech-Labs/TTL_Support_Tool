@@ -12,6 +12,8 @@ import SalesDashboard from "./components/sales/SalesDashboard";
 import SalesOpportunityView from "./components/sales/SalesOpportunityView";
 import EngineerLayout from "./components/common/EngineerLayout";
 import CustomerManagement from "./pages/admin/CustomerManagement";
+import CustomerDashboard from "./pages/admin/CustomerDashboard";
+import CustomerDetailDashboard from "./pages/admin/CustomerDetailDashboard";
 import EmployeeManagement from "./pages/admin/EmployeeManagement";
 import AdminAssetManagement from "./modules/assets/pages/AdminAssetManagement";
 
@@ -42,7 +44,19 @@ export default function App() {
         
         <Route path="/admin/customers" element={
           <ProtectedRoute roles={['admin']}>
+            <CustomerDashboard />
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/admin/customers/manage" element={
+          <ProtectedRoute roles={['admin']}>
             <CustomerManagement />
+          </ProtectedRoute>
+        } />
+
+        <Route path="/admin/customers/:id" element={
+          <ProtectedRoute roles={['admin']}>
+            <CustomerDetailDashboard />
           </ProtectedRoute>
         } />
         
