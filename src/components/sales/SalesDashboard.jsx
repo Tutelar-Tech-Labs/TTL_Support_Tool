@@ -138,13 +138,6 @@ export default function SalesDashboard() {
     value: safeOpportunities.filter(o => o.current_stage === i + 1).length
   }));
 
-  // Won vs Lost based on Stage 4 commercial_closure
-  const wonCount = safeOpportunities.filter(o => o.commercial_closure === 'Yes').length;
-  const lostCount = safeOpportunities.filter(o => o.commercial_closure === 'No').length;
-  const wonLostData = [
-    { name: 'Won', value: wonCount },
-    { name: 'Lost', value: lostCount }
-  ];
 
   const productData = Object.entries(
     safeOpportunities.reduce((acc, curr) => {
@@ -178,6 +171,65 @@ export default function SalesDashboard() {
             <Plus className="w-4 h-4" />
             New Opportunity
           </button>
+        </div>
+        {/* Next Actions & Dependencies Table */}
+        <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark overflow-hidden mb-8">
+          <div className="p-4 border-b border-gray-100 dark:border-servicenow-dark">
+            <h3 className="text-lg font-semibold text-gray-950 dark:text-white">Customer Next Actions & Dependencies</h3>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-gray-50 dark:bg-servicenow-dark">
+                <tr>
+                  <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-450 uppercase tracking-wider">Customer</th>
+                  <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-450 uppercase tracking-wider">Opportunity</th>
+                  <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-450 uppercase tracking-wider">Next Action</th>
+                  <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-450 uppercase tracking-wider">Dependency</th>
+                  <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-450 uppercase tracking-wider">Due Date</th>
+                </tr>
+              </thead>
+              <tbody className="dark:bg-servicenow-light divide-y divide-gray-200 dark:divide-slate-700">
+                {safeOpportunities.map((opp) => (
+                  <tr 
+                    key={opp.id} 
+                    onClick={() => navigate(`/sales/${opp.id}`)}
+                    className="hover:bg-gray-50 dark:hover:bg-servicenow-dark cursor-pointer transition-colors"
+                  >
+                    <td className="px-6 py-4 whitespace-nowrap font-bold text-gray-900 dark:text-white">{opp.customer_name}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700 dark:text-slate-200">{opp.opportunity_name}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600 dark:text-slate-350">
+                      {opp.next_item ? (
+                        <span className="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/20 dark:text-indigo-400 px-2.5 py-1 rounded-md font-bold text-xs">
+                          {opp.next_item}
+                        </span>
+                      ) : (
+                        <span className="text-gray-400 italic text-xs">No next action defined</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-605 dark:text-slate-350">
+                      {opp.dependency ? (
+                        <span className="bg-amber-50 text-amber-755 dark:bg-amber-950/20 dark:text-amber-400 px-2.5 py-1 rounded-md font-bold text-xs">
+                          {opp.dependency}
+                        </span>
+                      ) : (
+                        <span className="text-gray-450 italic text-xs">—</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500 dark:text-slate-400">
+                      {opp.due_date ? new Date(opp.due_date).toLocaleDateString() : <span className="text-gray-450 italic text-xs">—</span>}
+                    </td>
+                  </tr>
+                ))}
+                {safeOpportunities.length === 0 && (
+                  <tr>
+                    <td colSpan="5" className="px-6 py-8 text-center text-gray-500 dark:text-slate-400">
+                      No customer opportunities found.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         {/* Analytics Section */}
@@ -258,35 +310,7 @@ export default function SalesDashboard() {
               </ResponsiveContainer>
             </div>
           </div>
-          {/* Won vs Lost Pie Chart */}
-          <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light p-4 rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark">
-            <h3 className="text-lg font-semibold mb-4 flex items-center gap-2 text-gray-800 dark:text-white">
-              <PieChartIcon className="w-5 h-5 text-red-500" />
-              Won vs Lost
-            </h3>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={wonLostData}
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="value"
-                    label
-                  >
-                    <Cell fill="#10B981" /> {/* Green for Won */}
-                    <Cell fill="#EF4444" /> {/* Red for Lost */}
-                  </Pie>
-                  <Tooltip contentStyle={tooltipStyle} />
-                  <Legend formatter={(value) => <span style={{ color: chartTextColor }}>{value}</span>} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-        </div>
+         </div>
 
         {/* Opportunities List */}
         <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark overflow-hidden transition-colors">

@@ -108,6 +108,60 @@ export default function CustomerDetailDashboard() {
     owner: ""
   });
 
+  // Direct Link Asset & License Modal States
+  const [showLinkAssetModal, setShowLinkAssetModal] = useState(false);
+  const [showLinkLicenseModal, setShowLinkLicenseModal] = useState(false);
+  const [allAssets, setAllAssets] = useState([]);
+  const [loadingAssets, setLoadingAssets] = useState(false);
+  const [selectedAssetIds, setSelectedAssetIds] = useState([]);
+
+  const fetchAvailableAssets = async () => {
+    try {
+      setLoadingAssets(true);
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${API_URL}/api/assets`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAllAssets(data);
+      } else {
+        toast.error("Failed to load assets list");
+      }
+    } catch (e) {
+      console.error(e);
+      toast.error("Error loading assets");
+    } finally {
+      setLoadingAssets(false);
+    }
+  };
+
+  const handleSaveAssets = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${API_URL}/api/customers/${id}/assets`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ assets: selectedAssetIds })
+      });
+      if (res.ok) {
+        toast.success("Customer assets updated successfully! 🎉");
+        setShowLinkAssetModal(false);
+        setShowLinkLicenseModal(false);
+        fetchCustomerDetails();
+      } else {
+        const errData = await res.json();
+        toast.error(errData.message || "Failed to update customer assets");
+      }
+    } catch (e) {
+      console.error(e);
+      toast.error("Error updating customer assets");
+    }
+  };
+
   // Fetch all details
   const fetchCustomerDetails = async () => {
     try {
@@ -710,43 +764,92 @@ export default function CustomerDetailDashboard() {
 
               {/* Middle Section: Customer Details & Tech Summary */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Customer Summary Card */}
-                <div className="lg:col-span-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-4">
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
-                    Customer Details
-                  </h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                    <div className="flex items-center gap-3">
-                      <Briefcase className="w-4 h-4 text-slate-400" />
-                      <div>
-                        <p className="text-xs text-slate-450 uppercase font-semibold">Industry Type</p>
-                        <p className="font-semibold text-slate-900 dark:text-white">{customer.industry || "N/A"}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <MapPin className="w-4 h-4 text-slate-400" />
-                      <div>
-                        <p className="text-xs text-slate-455 uppercase font-semibold">HQ Location</p>
-                        <p className="font-semibold text-slate-900 dark:text-white">{customer.hq_location || "N/A"}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <Users className="w-4 h-4 text-slate-400" />
-                      <div>
-                        <p className="text-xs text-slate-455 uppercase font-semibold">Total Users</p>
-                        <p className="font-semibold text-slate-900 dark:text-white">{customer.num_users || "0"}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <Globe className="w-4 h-4 text-slate-400" />
-                      <div>
-                        <p className="text-xs text-slate-455 uppercase font-semibold">Website</p>
-                        {customer.website ? (
-                          <a href={customer.website.startsWith('http') ? customer.website : `https://${customer.website}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-indigo-500 hover:underline">
-                            {customer.website}
-                          </a>
-                        ) : "N/A"}
-                      </div>
+                {/* Sales Status Card */}
+                <div className="lg:col-span-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
+                  <div>
+                    <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500 mb-4">
+                      Sales Status
+                    </h2>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead className="bg-slate-50 dark:bg-zinc-800/50 text-slate-550 dark:text-slate-400 uppercase sticky top-0 font-semibold border-b border-slate-100 dark:border-zinc-800">
+                          <tr>
+                            <th className="px-4 py-2">Opportunity</th>
+                            <th className="px-4 py-2">Next Action</th>
+                            <th className="px-4 py-2">Dependency</th>
+                            <th className="px-4 py-2">Due Date</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+                           {customer.opportunities?.map((opp) => (
+                            <tr key={opp.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 text-slate-750 dark:text-slate-255 align-top">
+                              <td className="px-4 py-3 font-semibold text-indigo-600 dark:text-indigo-400">
+                                <Link to={`/sales/${opp.id}`} className="hover:underline">
+                                  {opp.opportunity_name}
+                                </Link>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="space-y-2">
+                                  {opp.next_actions && opp.next_actions.length > 0 ? (
+                                    opp.next_actions.map((act, idx) => (
+                                      <div key={idx} className="h-6 flex items-center">
+                                        {act.next_item ? (
+                                          <span className="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/20 dark:text-indigo-400 px-2 py-0.5 rounded font-medium text-[11px]">
+                                            {act.next_item}
+                                          </span>
+                                        ) : (
+                                          <span className="text-slate-400 italic text-[11px]">—</span>
+                                        )}
+                                      </div>
+                                    ))
+                                  ) : (
+                                    <span className="text-slate-400 italic text-[11px]">—</span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="space-y-2">
+                                  {opp.next_actions && opp.next_actions.length > 0 ? (
+                                    opp.next_actions.map((act, idx) => (
+                                      <div key={idx} className="h-6 flex items-center">
+                                        {act.dependency ? (
+                                          <span className="bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400 px-2 py-0.5 rounded font-medium text-[11px]">
+                                            {act.dependency}
+                                          </span>
+                                        ) : (
+                                          <span className="text-slate-400 italic text-[11px]">—</span>
+                                        )}
+                                      </div>
+                                    ))
+                                  ) : (
+                                    <span className="text-slate-400 italic text-[11px]">—</span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="space-y-2">
+                                  {opp.next_actions && opp.next_actions.length > 0 ? (
+                                    opp.next_actions.map((act, idx) => (
+                                      <div key={idx} className="h-6 flex items-center font-mono text-slate-500 dark:text-slate-400 text-[11px] whitespace-nowrap">
+                                        {act.due_date ? new Date(act.due_date).toLocaleDateString() : <span className="text-slate-400 italic">—</span>}
+                                      </div>
+                                    ))
+                                  ) : (
+                                    <span className="text-slate-400 italic text-[11px]">—</span>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                          {(!customer.opportunities || customer.opportunities.length === 0) && (
+                            <tr>
+                              <td colSpan="4" className="px-4 py-6 text-center text-slate-455 italic">
+                                No sales opportunities registered for this customer.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 </div>
@@ -1249,9 +1352,16 @@ export default function CustomerDetailDashboard() {
                   <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
                     Hardware Assets
                   </h2>
-                  <Link to="/admin/customers/manage" className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-650 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30">
+                  <button
+                    onClick={() => {
+                      setSelectedAssetIds(customer.assets?.map(a => a.id) || []);
+                      fetchAvailableAssets();
+                      setShowLinkAssetModal(true);
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-650 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30 cursor-pointer"
+                  >
                     <Plus className="w-3.5 h-3.5" /> Link Asset
-                  </Link>
+                  </button>
                 </div>
 
                 <div className="overflow-x-auto">
@@ -1312,9 +1422,16 @@ export default function CustomerDetailDashboard() {
                   <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
                     Licenses
                   </h2>
-                  <Link to="/admin/customers/manage" className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-650 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30">
+                  <button
+                    onClick={() => {
+                      setSelectedAssetIds(customer.assets?.map(a => a.id) || []);
+                      fetchAvailableAssets();
+                      setShowLinkLicenseModal(true);
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-650 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30 cursor-pointer"
+                  >
                     <Plus className="w-3.5 h-3.5" /> Link License
-                  </Link>
+                  </button>
                 </div>
 
                 <div className="overflow-x-auto">
@@ -2050,6 +2167,139 @@ export default function CustomerDetailDashboard() {
                 <button type="submit" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">Add Activity</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* 7. Link Asset Modal */}
+      {showLinkAssetModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs">
+          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl w-full max-w-md shadow-xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="flex items-center justify-between p-5 border-b border-slate-150 dark:border-zinc-800">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Link Hardware Assets</h2>
+              <button onClick={() => setShowLinkAssetModal(false)} className="text-slate-400 hover:text-slate-600">✕</button>
+            </div>
+            
+            <div className="p-5 flex-1 overflow-y-auto space-y-4">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Select from the available hardware assets below to associate them with <strong>{customer.name}</strong>.
+              </p>
+              
+              {loadingAssets ? (
+                <div className="flex items-center justify-center py-8">
+                  <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {allAssets.filter(asset => !asset.license_no && (!asset.customer_id || asset.customer_id === customer.id)).length === 0 ? (
+                    <p className="text-xs text-slate-400 italic py-4 text-center">No available hardware assets found. Register them in Asset Management first.</p>
+                  ) : (
+                    allAssets.filter(asset => !asset.license_no && (!asset.customer_id || asset.customer_id === customer.id)).map(asset => {
+                      const isChecked = selectedAssetIds.includes(asset.id);
+                      return (
+                        <label key={asset.id} className={`flex items-start gap-3 p-2.5 rounded-lg border transition-all cursor-pointer select-none ${
+                          isChecked 
+                            ? 'border-indigo-250 bg-indigo-50/20 dark:border-indigo-900/30 dark:bg-indigo-950/10' 
+                            : 'border-slate-150 hover:bg-slate-100 dark:border-zinc-850 dark:hover:bg-zinc-800/40'
+                        }`}>
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 text-indigo-650 rounded border-slate-350 focus:ring-0 cursor-pointer"
+                            checked={isChecked}
+                            onChange={() => {
+                              if (isChecked) {
+                                setSelectedAssetIds(prev => prev.filter(id => id !== asset.id));
+                              } else {
+                                setSelectedAssetIds(prev => [...prev, asset.id]);
+                              }
+                            }}
+                          />
+                          <div className="flex flex-col text-xs text-slate-700 dark:text-zinc-355">
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {asset.asset_type} {asset.model_no && ` - ${asset.model_no}`}
+                            </span>
+                            {asset.serial_no && (
+                              <span className="text-slate-450 dark:text-zinc-500 font-mono mt-0.5">S/N: {asset.serial_no}</span>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-3 p-5 border-t border-slate-150 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50">
+              <button type="button" onClick={() => setShowLinkAssetModal(false)} className="px-4 py-2 border border-slate-250 dark:border-zinc-750 hover:bg-slate-100 dark:hover:bg-zinc-805 text-slate-600 dark:text-zinc-300 rounded-lg text-xs font-bold transition-colors cursor-pointer">Cancel</button>
+              <button type="button" onClick={handleSaveAssets} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer">Save Changes</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 8. Link License Modal */}
+      {showLinkLicenseModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs">
+          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl w-full max-w-md shadow-xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="flex items-center justify-between p-5 border-b border-slate-150 dark:border-zinc-800">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Link Software Licenses</h2>
+              <button onClick={() => setShowLinkLicenseModal(false)} className="text-slate-400 hover:text-slate-600">✕</button>
+            </div>
+            
+            <div className="p-5 flex-1 overflow-y-auto space-y-4">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Select from the available software licenses below to associate them with <strong>{customer.name}</strong>.
+              </p>
+              
+              {loadingAssets ? (
+                <div className="flex items-center justify-center py-8">
+                  <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {allAssets.filter(asset => asset.license_no && (!asset.customer_id || asset.customer_id === customer.id)).length === 0 ? (
+                    <p className="text-xs text-slate-400 italic py-4 text-center">No available software licenses found. Register them in Asset Management first.</p>
+                  ) : (
+                    allAssets.filter(asset => asset.license_no && (!asset.customer_id || asset.customer_id === customer.id)).map(asset => {
+                      const isChecked = selectedAssetIds.includes(asset.id);
+                      return (
+                        <label key={asset.id} className={`flex items-start gap-3 p-2.5 rounded-lg border transition-all cursor-pointer select-none ${
+                          isChecked 
+                            ? 'border-indigo-250 bg-indigo-50/20 dark:border-indigo-900/30 dark:bg-indigo-950/10' 
+                            : 'border-slate-150 hover:bg-slate-100 dark:border-zinc-850 dark:hover:bg-zinc-800/40'
+                        }`}>
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 text-indigo-650 rounded border-slate-350 focus:ring-0 cursor-pointer"
+                            checked={isChecked}
+                            onChange={() => {
+                              if (isChecked) {
+                                setSelectedAssetIds(prev => prev.filter(id => id !== asset.id));
+                              } else {
+                                setSelectedAssetIds(prev => [...prev, asset.id]);
+                              }
+                            }}
+                          />
+                          <div className="flex flex-col text-xs text-slate-700 dark:text-zinc-355">
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {asset.model_no || asset.asset_type}
+                            </span>
+                            {asset.license_no && (
+                              <span className="text-indigo-600 dark:text-indigo-400 font-mono mt-0.5">LIC: {asset.license_no}</span>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-3 p-5 border-t border-slate-150 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50">
+              <button type="button" onClick={() => setShowLinkLicenseModal(false)} className="px-4 py-2 border border-slate-250 dark:border-zinc-750 hover:bg-slate-100 dark:hover:bg-zinc-805 text-slate-600 dark:text-zinc-300 rounded-lg text-xs font-bold transition-colors cursor-pointer">Cancel</button>
+              <button type="button" onClick={handleSaveAssets} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer">Save Changes</button>
+            </div>
           </div>
         </div>
       )}

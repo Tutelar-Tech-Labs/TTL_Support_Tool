@@ -24,7 +24,8 @@ import {
   updateCustomerActionItem,
   deleteCustomerActionItem,
   createCustomerTimeline,
-  deleteCustomerTimeline
+  deleteCustomerTimeline,
+  updateCustomerAssets
 } from "../controllers/customerController.js";
 import { verifyToken } from "../middlewares/authMiddleware.js";
 
@@ -73,5 +74,8 @@ router.delete("/:id/action-items/:itemId", deleteCustomerActionItem);
 // Timeline
 router.post("/:id/timeline", createCustomerTimeline);
 router.delete("/:id/timeline/:timeId", deleteCustomerTimeline);
+
+// Assets
+router.put("/:id/assets", updateCustomerAssets);
 
 export default router;

@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import ClaimDetailsModal from "../../modules/reimbursement/components/ClaimDetailsModal";
 import AdminLeaveList from "../../modules/attendance/pages/AdminLeaveList";
 import AdminRegularizationList from "../../modules/attendance/pages/AdminRegularizationList";
-import { Ticket, Clock, CheckCircle, AlertTriangle, UserCheck, Download, Filter, ChevronDown } from "lucide-react";
+import { Ticket, Clock, CheckCircle, AlertTriangle, UserCheck, Download, Filter, ChevronDown, RotateCcw } from "lucide-react";
 import toast from 'react-hot-toast';
 import { StatsCard } from "../common/StatsCard";
 import { TicketsTable } from "../tickets/TicketsTable";
@@ -76,6 +76,7 @@ export default function AdminDashboard() {
   const [filterProduct, setFilterProduct] = useState(() => sessionStorage.getItem('admin_filterProduct') || 'All');
   const [filterEngineer, setFilterEngineer] = useState(() => sessionStorage.getItem('admin_filterEngineer') || 'All');
   const [filterStatus, setFilterStatus] = useState(() => sessionStorage.getItem('admin_filterStatus') || 'All');
+  const [excludeStatus, setExcludeStatus] = useState(() => sessionStorage.getItem('admin_excludeStatus') === 'true');
   const [filterStartDate, setFilterStartDate] = useState(() => sessionStorage.getItem('admin_filterStartDate') || '');
   const [filterEndDate, setFilterEndDate] = useState(() => sessionStorage.getItem('admin_filterEndDate') || '');
   const [searchTicketId, setSearchTicketId] = useState(() => sessionStorage.getItem('admin_searchTicketId') || '');
@@ -85,10 +86,11 @@ export default function AdminDashboard() {
     sessionStorage.setItem('admin_filterProduct', filterProduct);
     sessionStorage.setItem('admin_filterEngineer', filterEngineer);
     sessionStorage.setItem('admin_filterStatus', filterStatus);
+    sessionStorage.setItem('admin_excludeStatus', excludeStatus ? 'true' : 'false');
     sessionStorage.setItem('admin_filterStartDate', filterStartDate);
     sessionStorage.setItem('admin_filterEndDate', filterEndDate);
     sessionStorage.setItem('admin_searchTicketId', searchTicketId);
-  }, [filterCustomer, filterProduct, filterEngineer, filterStatus, filterStartDate, filterEndDate, searchTicketId]);
+  }, [filterCustomer, filterProduct, filterEngineer, filterStatus, excludeStatus, filterStartDate, filterEndDate, searchTicketId]);
 
   useEffect(() => {
     const role = localStorage.getItem("userRole");
@@ -230,6 +232,18 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleResetFilters = () => {
+    setFilterCustomer('All');
+    setFilterProduct('All');
+    setFilterEngineer('All');
+    setFilterStatus('All');
+    setExcludeStatus(false);
+    setFilterStartDate('');
+    setFilterEndDate('');
+    setSearchTicketId('');
+    toast.success("Filters reset successfully!");
+  };
+
   const superAdminEmails = (import.meta.env.VITE_SUPER_ADMIN_EMAIL || '').split(',').map(email => email.trim());
   const isSuperAdminUser = userEmail && superAdminEmails.includes(userEmail);
 
@@ -246,8 +260,12 @@ export default function AdminDashboard() {
       (t.product && formatFilterName(t.product).toLowerCase() === filterProduct.toLowerCase());
     const matchEngineer = filterEngineer === 'All' || 
       (t.assigned_engineer && formatFilterName(t.assigned_engineer).toLowerCase() === filterEngineer.toLowerCase());
-    const matchStatus = filterStatus === 'All' || 
-      (t.status && formatFilterName(t.status).toLowerCase() === filterStatus.toLowerCase());
+    
+    let matchStatus = true;
+    if (filterStatus !== 'All') {
+      const isSameStatus = t.status && formatFilterName(t.status).toLowerCase() === filterStatus.toLowerCase();
+      matchStatus = excludeStatus ? !isSameStatus : isSameStatus;
+    }
     const s = searchTicketId.trim().toLowerCase();
     const matchSearch = s === '' || (String(t.ticket_number || '').toLowerCase().includes(s)) || String(t.id).includes(s);
 
@@ -526,10 +544,10 @@ export default function AdminDashboard() {
               <h2 className="text-xl font-bold text-gray-900 mb-4">All Tickets</h2>
 
               {/* Filters and Export Section */}
-              <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light p-4 rounded-xl border border-gray-200 shadow-sm mb-4">
+              <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light p-4 rounded-xl border border-gray-200 dark:border-servicenow-dark shadow-sm mb-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div className="flex flex-wrap gap-4 items-center">
-                    <div className="flex items-center gap-2 text-gray-600">
+                  <div className="flex flex-wrap gap-3 items-center">
+                    <div className="flex items-center gap-2 text-gray-600 dark:text-slate-300">
                       <Filter className="w-4 h-4" />
                       <span className="text-sm font-medium">Filter by:</span>
                     </div>
@@ -538,7 +556,7 @@ export default function AdminDashboard() {
                     <select
                       value={filterCustomer}
                       onChange={(e) => setFilterCustomer(e.target.value)}
-                      className="text-sm border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500"
+                      className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white"
                     >
                       <option value="All">All Customers</option>
                       {uniqueCustomers.filter(c => c !== 'All').map(c => (
@@ -550,7 +568,7 @@ export default function AdminDashboard() {
                     <select
                       value={filterProduct}
                       onChange={(e) => setFilterProduct(e.target.value)}
-                      className="text-sm border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500"
+                      className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white"
                     >
                       <option value="All">All Products</option>
                       {uniqueProducts.filter(p => p !== 'All').map(p => (
@@ -562,7 +580,7 @@ export default function AdminDashboard() {
                     <select
                       value={filterEngineer}
                       onChange={(e) => setFilterEngineer(e.target.value)}
-                      className="text-sm border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500"
+                      className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white"
                     >
                       <option value="All">All Engineers</option>
                       {uniqueEngineers.filter(e => e !== 'All').map(e => (
@@ -571,34 +589,62 @@ export default function AdminDashboard() {
                     </select>
 
                     {/* Status Filter */}
-                    <select
-                      value={filterStatus}
-                      onChange={(e) => setFilterStatus(e.target.value)}
-                      className="text-sm border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500"
-                    >
-                      <option value="All">All Statuses</option>
-                      {uniqueStatuses.filter(s => s !== 'All').map(s => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={filterStatus}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setFilterStatus(val);
+                          if (val === 'All') setExcludeStatus(false);
+                        }}
+                        className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white"
+                      >
+                        <option value="All">All Statuses</option>
+                        {uniqueStatuses.filter(s => s !== 'All').map(s => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
+                      </select>
+
+                      {filterStatus !== 'All' && (
+                        <label className="flex items-center gap-1.5 text-xs text-gray-700 dark:text-slate-350 cursor-pointer select-none bg-white dark:bg-servicenow-dark border border-gray-300 dark:border-slate-700 rounded-md px-2 py-1.5 shadow-sm hover:bg-gray-50 dark:hover:bg-zinc-800 transition-colors">
+                          <input
+                            type="checkbox"
+                            checked={excludeStatus}
+                            onChange={(e) => setExcludeStatus(e.target.checked)}
+                            className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 w-3.5 h-3.5"
+                          />
+                          <span className="font-semibold text-gray-650 dark:text-slate-300">NOT</span>
+                        </label>
+                      )}
+                    </div>
 
                     {/* Date Range Filter */}
                     <div className="flex items-center gap-2">
-                      <span className="text-sm text-gray-600">From:</span>
+                      <span className="text-sm text-gray-600 dark:text-slate-300">From:</span>
                       <input
                         type="date"
                         value={filterStartDate}
                         onChange={(e) => setFilterStartDate(e.target.value)}
-                        className="text-sm border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500"
+                        className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white px-2 py-1"
                       />
-                      <span className="text-sm text-gray-600">To:</span>
+                      <span className="text-sm text-gray-600 dark:text-slate-300">To:</span>
                       <input
                         type="date"
                         value={filterEndDate}
                         onChange={(e) => setFilterEndDate(e.target.value)}
-                        className="text-sm border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500"
+                        className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white px-2 py-1"
                       />
                     </div>
+
+                    {/* Reset Button */}
+                    <button
+                      onClick={handleResetFilters}
+                      className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-300 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-800 hover:bg-gray-100 dark:hover:bg-zinc-700 text-gray-750 dark:text-slate-200 rounded-md text-xs font-semibold shadow-xs transition-all duration-150 cursor-pointer"
+                      title="Reset all filters"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Reset Filters
+                    </button>
                   </div>
 
                   <div className="flex items-center gap-3">
@@ -607,7 +653,7 @@ export default function AdminDashboard() {
                       value={searchTicketId}
                       onChange={(e) => setSearchTicketId(e.target.value)}
                       placeholder="Search Ticket ID"
-                      className="text-sm border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 px-3 py-2"
+                      className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white px-3 py-2"
                     />
                     <button
                       onClick={handleExportCSV}
