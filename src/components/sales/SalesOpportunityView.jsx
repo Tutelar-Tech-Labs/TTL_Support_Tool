@@ -85,7 +85,9 @@ export default function SalesOpportunityView() {
     customer_contact_person: '', customer_email: '',
     ttl_sales_name: '', ttl_contact_number: '', ttl_email: '',
     technical_owner: '', product: '', oem: '', oem_contact: '', oem_details: '',
-    distributor_name: '', distributor_contact: '', distributor_email: '', distributor_contact_person: ''
+    distributor_name: '', distributor_contact: '', distributor_email: '', distributor_contact_person: '',
+    next_item: '', dependency: '', due_date: '',
+    next_actions: [{ next_item: '', dependency: '', due_date: '' }]
   });
 
   // Stage Data State (JSON structure)
@@ -236,7 +238,17 @@ export default function SalesOpportunityView() {
         distributor_name: data.distributor_name,
         distributor_contact: data.distributor_contact,
         distributor_email: data.distributor_email,
-        distributor_contact_person: data.distributor_contact_person || ''
+        distributor_contact_person: data.distributor_contact_person || '',
+        next_item: data.next_item || '',
+        dependency: data.dependency || '',
+        due_date: data.due_date ? data.due_date.split('T')[0] : '',
+        next_actions: data.next_actions && data.next_actions.length > 0
+          ? data.next_actions.map(act => ({
+              next_item: act.next_item || '',
+              dependency: act.dependency || '',
+              due_date: act.due_date ? act.due_date.split('T')[0] : ''
+            }))
+          : [{ next_item: '', dependency: '', due_date: '' }]
       });
 
       // Populate Stages safely to avoid null/undefined
@@ -290,6 +302,29 @@ export default function SalesOpportunityView() {
   const handleHeaderChange = (e) => {
     const { name, value } = e.target;
     setHeader(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleAddNextAction = () => {
+    setHeader(prev => ({
+      ...prev,
+      next_actions: [...(prev.next_actions || []), { next_item: '', dependency: '', due_date: '' }]
+    }));
+  };
+
+  const handleRemoveNextAction = (index) => {
+    setHeader(prev => {
+      const actions = [...(prev.next_actions || [])];
+      actions.splice(index, 1);
+      return { ...prev, next_actions: actions };
+    });
+  };
+
+  const handleNextActionChange = (index, field, value) => {
+    setHeader(prev => {
+      const actions = [...(prev.next_actions || [])];
+      actions[index] = { ...actions[index], [field]: value };
+      return { ...prev, next_actions: actions };
+    });
   };
 
   const handleStageDataChange = (stage, field, value) => {
@@ -809,6 +844,72 @@ export default function SalesOpportunityView() {
                   </div>
                 </div>
               </div>
+
+              {/* Next Steps / Milestone Section */}
+              <div className="border-t dark:border-slate-700 pt-4 mt-4">
+                <div className="flex justify-between items-center mb-3">
+                  <h3 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase">Next Steps / Milestones</h3>
+                  <button
+                    type="button"
+                    onClick={handleAddNextAction}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-605 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 dark:text-indigo-400 rounded-lg text-xs font-semibold transition-colors"
+                  >
+                    <span>+ Add Next Action</span>
+                  </button>
+                </div>
+                
+                <div className="space-y-4">
+                  {(header.next_actions || []).map((act, index) => (
+                    <div key={index} className="p-4 border border-gray-100 dark:border-slate-700 bg-gray-50/50 dark:bg-servicenow-dark/20 rounded-xl space-y-3 relative">
+                      {header.next_actions.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveNextAction(index)}
+                          className="absolute top-2 right-2 text-red-500 hover:text-red-705 dark:text-red-400 dark:hover:text-red-300 text-xs font-semibold transition-colors p-1"
+                          title="Remove action"
+                        >
+                          Remove
+                        </button>
+                      )}
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Next Item</label>
+                        <input
+                          placeholder="Enter next action item"
+                          value={act.next_item || ''}
+                          onChange={(e) => handleNextActionChange(index, 'next_item', e.target.value)}
+                          className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Dependency</label>
+                          <input
+                            placeholder="Enter dependency"
+                            value={act.dependency || ''}
+                            onChange={(e) => handleNextActionChange(index, 'dependency', e.target.value)}
+                            className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Due Date</label>
+                          <input
+                            type="date"
+                            value={act.due_date || ''}
+                            onChange={(e) => handleNextActionChange(index, 'due_date', e.target.value)}
+                            className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all text-sm"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {(!header.next_actions || header.next_actions.length === 0) && (
+                    <div className="text-center py-4 text-xs text-gray-400 italic bg-gray-50 dark:bg-servicenow-dark/10 border border-dashed border-gray-200 dark:border-slate-700 rounded-lg">
+                      No next action items added. Click "+ Add Next Action" to add one.
+                    </div>
+                  )}
+                </div>
+              </div>
+
             </div>
           </div>
         </div>

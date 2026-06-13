@@ -431,6 +431,14 @@ export const getCustomerDetails = async (req, res) => {
       [customer.name]
     );
 
+    for (const opp of opportunities) {
+      const [actions] = await db.query(
+        "SELECT id, next_item, dependency, due_date FROM opportunity_next_actions WHERE opportunity_id = ? ORDER BY id ASC",
+        [opp.id]
+      );
+      opp.next_actions = actions;
+    }
+
     // Fetch employee utilization from MongoDB Worklogs
     let employeeUtilization = [];
     try {
@@ -825,4 +833,38 @@ export const deleteCustomerTimeline = async (req, res) => {
     res.status(500).json({ message: "Server error deleting timeline entry" });
   }
 };
+
+// --- Customer Assets direct link ---
+export const updateCustomerAssets = async (req, res) => {
+  const { id } = req.params;
+  const { assets } = req.body; // Array of asset IDs
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    
+    // Reset previously linked assets to available
+    await connection.query(
+      "UPDATE assets SET customer_id = NULL, status = 'available' WHERE customer_id = ?",
+      [id]
+    );
+    
+    // Link newly selected assets
+    if (assets && Array.isArray(assets) && assets.length > 0) {
+      await connection.query(
+        "UPDATE assets SET customer_id = ?, status = 'assigned_customer' WHERE id IN (?)",
+        [id, assets]
+      );
+    }
+    
+    await connection.commit();
+    res.json({ status: "success", message: "Customer assets updated successfully" });
+  } catch (error) {
+    await connection.rollback();
+    console.error("Update customer assets error:", error);
+    res.status(500).json({ message: "Server error updating customer assets" });
+  } finally {
+    connection.release();
+  }
+};
+
 

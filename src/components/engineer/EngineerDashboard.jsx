@@ -3,7 +3,7 @@ import EngineerLayout from "../common/EngineerLayout";
 import DashboardHeader from "../common/DashboardHeader"; // Import new header
 import { useNavigate } from "react-router-dom";
 import toast from 'react-hot-toast';
-import { Ticket, Clock, CheckCircle, AlertTriangle } from "lucide-react";
+import { Ticket, Clock, CheckCircle, AlertTriangle, RotateCcw } from "lucide-react";
 import { StatsCard } from "../common/StatsCard";
 import { TicketsTable } from "../tickets/TicketsTable";
 import { useTheme } from "../../context/ThemeContext";
@@ -65,6 +65,7 @@ export default function EngineerDashboard() {
   const [filterCustomer, setFilterCustomer] = useState(() => sessionStorage.getItem('eng_filterCustomer') || 'All');
   const [filterProduct, setFilterProduct] = useState(() => sessionStorage.getItem('eng_filterProduct') || 'All');
   const [filterStatus, setFilterStatus] = useState(() => sessionStorage.getItem('eng_filterStatus') || 'All');
+  const [excludeStatus, setExcludeStatus] = useState(() => sessionStorage.getItem('eng_excludeStatus') === 'true');
   const [filterStartDate, setFilterStartDate] = useState(() => sessionStorage.getItem('eng_filterStartDate') || '');
   const [filterEndDate, setFilterEndDate] = useState(() => sessionStorage.getItem('eng_filterEndDate') || '');
   const [searchTicketId, setSearchTicketId] = useState(() => sessionStorage.getItem('eng_searchTicketId') || '');
@@ -73,10 +74,11 @@ export default function EngineerDashboard() {
     sessionStorage.setItem('eng_filterCustomer', filterCustomer);
     sessionStorage.setItem('eng_filterProduct', filterProduct);
     sessionStorage.setItem('eng_filterStatus', filterStatus);
+    sessionStorage.setItem('eng_excludeStatus', excludeStatus ? 'true' : 'false');
     sessionStorage.setItem('eng_filterStartDate', filterStartDate);
     sessionStorage.setItem('eng_filterEndDate', filterEndDate);
     sessionStorage.setItem('eng_searchTicketId', searchTicketId);
-  }, [filterCustomer, filterProduct, filterStatus, filterStartDate, filterEndDate, searchTicketId]);
+  }, [filterCustomer, filterProduct, filterStatus, excludeStatus, filterStartDate, filterEndDate, searchTicketId]);
 
   useEffect(() => {
     const fetchTickets = async () => {
@@ -159,6 +161,17 @@ export default function EngineerDashboard() {
     }
   };
 
+  const handleResetFilters = () => {
+    setFilterCustomer('All');
+    setFilterProduct('All');
+    setFilterStatus('All');
+    setExcludeStatus(false);
+    setFilterStartDate('');
+    setFilterEndDate('');
+    setSearchTicketId('');
+    toast.success("Filters reset successfully!");
+  };
+
   const userName = localStorage.getItem("userName");
   const myTickets = tickets.filter(t => t.assignedEngineer === userName);
   const otherTickets = tickets.filter(t => t.assignedEngineer !== userName);
@@ -174,8 +187,11 @@ export default function EngineerDashboard() {
       (t.customer && formatFilterName(t.customer).toLowerCase() === filterCustomer.toLowerCase());
     const matchProduct = filterProduct === 'All' || 
       (t.product && formatFilterName(t.product).toLowerCase() === filterProduct.toLowerCase());
-    const matchStatus = filterStatus === 'All' || 
-      (t.status && formatFilterName(t.status).toLowerCase() === filterStatus.toLowerCase());
+    let matchStatus = true;
+    if (filterStatus !== 'All') {
+      const isSameStatus = t.status && formatFilterName(t.status).toLowerCase() === filterStatus.toLowerCase();
+      matchStatus = excludeStatus ? !isSameStatus : isSameStatus;
+    }
     const s = searchTicketId.trim().toLowerCase();
     const matchSearch = s === '' || (String(t.ticket_number || '').toLowerCase().includes(s)) || String(t.id).includes(s);
     let matchDate = true;
@@ -327,11 +343,11 @@ export default function EngineerDashboard() {
           {/* Filters */}
           <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light p-4 rounded-xl border border-gray-200 dark:border-servicenow-dark shadow-sm mb-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex flex-wrap gap-4 items-center">
+              <div className="flex flex-wrap gap-3 items-center">
                 <select
                   value={filterCustomer}
                   onChange={(e) => setFilterCustomer(e.target.value)}
-                  className="text-sm border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500"
+                  className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white"
                 >
                   <option value="All">All Customers</option>
                   {uniqueCustomers.filter(c => c !== 'All').map(c => (
@@ -341,45 +357,71 @@ export default function EngineerDashboard() {
                 <select
                   value={filterProduct}
                   onChange={(e) => setFilterProduct(e.target.value)}
-                  className="text-sm border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500"
+                  className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white"
                 >
                   <option value="All">All Products</option>
                   {uniqueProducts.filter(p => p !== 'All').map(p => (
                     <option key={p} value={p}>{p}</option>
                   ))}
                 </select>
-                <select
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                  className="text-sm border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500"
-                >
-                  <option value="All">All Statuses</option>
-                  {uniqueStatuses.filter(s => s !== 'All').map(s => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={filterStatus}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFilterStatus(val);
+                      if (val === 'All') setExcludeStatus(false);
+                    }}
+                    className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white"
+                  >
+                    <option value="All">All Statuses</option>
+                    {uniqueStatuses.filter(s => s !== 'All').map(s => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+
+                  {filterStatus !== 'All' && (
+                    <label className="flex items-center gap-1.5 text-xs text-gray-700 dark:text-slate-350 cursor-pointer select-none bg-white dark:bg-servicenow-dark border border-gray-300 dark:border-slate-700 rounded-md px-2 py-1.5 shadow-sm hover:bg-gray-50 dark:hover:bg-zinc-800 transition-colors">
+                      <input
+                        type="checkbox"
+                        checked={excludeStatus}
+                        onChange={(e) => setExcludeStatus(e.target.checked)}
+                        className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 w-3.5 h-3.5"
+                      />
+                      <span className="font-semibold text-gray-655 dark:text-slate-300">NOT</span>
+                    </label>
+                  )}
+                </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <input
                   type="text"
                   value={searchTicketId}
                   onChange={(e) => setSearchTicketId(e.target.value)}
                   placeholder="Search Ticket ID"
-                  className="text-sm border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 px-3 py-2"
+                  className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white px-3 py-2"
                 />
                 <input
                   type="date"
                   value={filterStartDate}
                   onChange={(e) => setFilterStartDate(e.target.value)}
-                  className="text-sm border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500"
+                  className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white px-2 py-1"
                 />
-                <span className="text-sm text-gray-500">to</span>
+                <span className="text-sm text-gray-500 dark:text-slate-300">to</span>
                 <input
                   type="date"
                   value={filterEndDate}
                   onChange={(e) => setFilterEndDate(e.target.value)}
-                  className="text-sm border-gray-300 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500"
+                  className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white px-2 py-1"
                 />
+                <button
+                  onClick={handleResetFilters}
+                  className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-800 hover:bg-gray-100 dark:hover:bg-zinc-700 text-gray-750 dark:text-slate-200 rounded-md text-xs font-semibold shadow-xs transition-all duration-150 cursor-pointer"
+                  title="Reset all filters"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Reset
+                </button>
               </div>
             </div>
           </div>

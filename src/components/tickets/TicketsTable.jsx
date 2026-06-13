@@ -173,6 +173,9 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
                 Severity
               </th>
               <th className="px-6 py-4 text-left text-xs font-medium text-gray-600 dark:text-slate-400 uppercase tracking-wider">
+                Status
+              </th>
+              <th className="px-6 py-4 text-left text-xs font-medium text-gray-600 dark:text-slate-400 uppercase tracking-wider min-w-[350px]">
                 Subject
               </th>
               <th className="px-6 py-4 text-left text-xs font-medium text-gray-600 dark:text-slate-400 uppercase tracking-wider">
@@ -195,9 +198,6 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
               </th>
               <th className="px-6 py-4 text-left text-xs font-medium text-gray-600 dark:text-slate-400 uppercase tracking-wider">
                 Product
-              </th>
-              <th className="px-6 py-4 text-left text-xs font-medium text-gray-600 dark:text-slate-400 uppercase tracking-wider">
-                Status
               </th>
               <th className="px-6 py-4 text-right text-xs font-medium text-gray-600 dark:text-slate-400 uppercase tracking-wider">
                 Action
@@ -223,7 +223,14 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
                     {ticket.severity}
                   </span>
                 </td>
-                <td className="px-6 py-4 text-sm text-gray-700 dark:text-slate-300">
+                <td className="px-6 py-4">
+                  <span
+                    className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusColor(ticket.status)}`}
+                  >
+                    {ticket.status}
+                  </span>
+                </td>
+                <td className="px-6 py-4 text-sm text-gray-700 dark:text-slate-300 min-w-[350px]">
                   <span title={(ticket.issue_description || '').trim()}>
                     {ticket.issue_subject || ticket.issueSubject || '-'}
                   </span>
@@ -231,20 +238,20 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
                 <td className="px-6 py-4 text-sm text-gray-700 dark:text-slate-300">
                   {ticket.customer}
                 </td>
-                <td className="px-6 py-4 text-sm text-gray-700 dark:text-slate-300">
+                <td className="px-6 py-4 text-sm text-gray-700 dark:text-slate-300 whitespace-nowrap">
                   {ticket.openDate}
                 </td>
-                <td className="px-6 py-4">
-                  <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800">
+                <td className="px-6 py-4 whitespace-nowrap">
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800 whitespace-nowrap">
                     {_d.open}
                   </span>
                 </td>
-                <td className="px-6 py-4">
+                <td className="px-6 py-4 whitespace-nowrap">
                   <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${
                     _d.pendingHasValue
                       ? 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-900/30 dark:text-orange-300 dark:border-orange-800'
                       : 'bg-gray-50 text-gray-600 border-gray-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
-                  }`}>
+                  } whitespace-nowrap`}>
                     {_d.pendingHasValue ? _d.pendingCustomer : 'N/A'}
                   </span>
                 </td>
@@ -262,13 +269,6 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
                 </td>
                 <td className="px-6 py-4 text-sm text-gray-700 dark:text-slate-300">
                   {ticket.product}
-                </td>
-                <td className="px-6 py-4">
-                  <span
-                    className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusColor(ticket.status)}`}
-                  >
-                    {ticket.status}
-                  </span>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                   <div className="flex items-center justify-end gap-2">
