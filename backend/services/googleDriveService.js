@@ -106,6 +106,8 @@ export async function uploadCSVToDrive(csvContent, filename, folderId = null) {
           role: 'reader',
           type: 'anyone',
         },
+        supportsAllDrives: true,
+        supportsTeamDrives: true,
       });
       console.log('   Permissions: File made public (reader/anyone)');
     } catch (permError) {
@@ -200,6 +202,8 @@ export async function uploadFileToDrive(filePath, filename, mimeType, folderId =
           role: 'reader',
           type: 'anyone',
         },
+        supportsAllDrives: true,
+        supportsTeamDrives: true,
       });
       console.log('   Permissions: File made public (reader/anyone)');
     } catch (permError) {

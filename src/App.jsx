@@ -16,7 +16,6 @@ import CustomerDashboard from "./pages/admin/CustomerDashboard";
 import CustomerDetailDashboard from "./pages/admin/CustomerDetailDashboard";
 import EmployeeManagement from "./pages/admin/EmployeeManagement";
 import AdminAssetManagement from "./modules/assets/pages/AdminAssetManagement";
-
 // Attendance Module Imports
 import AttendanceEmployeeDashboard from "./modules/attendance/pages/EmployeeDashboard";
 import AttendanceAdminDashboard from "./modules/attendance/pages/AdminDashboard";
@@ -35,6 +34,12 @@ import ApplyCompOff from "./modules/attendance/pages/ApplyCompOff";
 import MyCompOff from "./modules/attendance/pages/MyCompOff";
 import AdminCompOffPage from "./modules/attendance/pages/AdminCompOffPage";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
+import WorkspacesPage from "./modules/projects/pages/WorkspacesPage";
+import ProjectsPage  from "./modules/projects/pages/ProjectsPage";
+import WorkItemsPage from "./modules/projects/pages/WorkItemsPage";
+import WorkItemDetailPage from "./modules/projects/pages/WorkItemDetailPage";
+import MyWorkPage     from "./modules/projects/pages/MyWorkPage";
+import ProjectSettingsPage from "./modules/projects/pages/ProjectSettingsPage";
 
 export default function App() {
   return (
@@ -230,6 +235,38 @@ export default function App() {
             <EngineerLayout>
               <AdminCompOffPage />
             </EngineerLayout>
+          </ProtectedRoute>
+        } />
+
+        {/* Project Management Routes */}
+        <Route path="/pm" element={
+          <ProtectedRoute>
+            <WorkspacesPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/pm/my-work" element={
+          <ProtectedRoute>
+            <MyWorkPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/pm/:wsId/projects" element={
+          <ProtectedRoute>
+            <ProjectsPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/pm/:wsId/projects/:pid/work-items" element={
+          <ProtectedRoute>
+            <WorkItemsPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/pm/:wsId/projects/:pid/work-items/:iid" element={
+          <ProtectedRoute>
+            <WorkItemDetailPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/pm/:wsId/projects/:pid/settings" element={
+          <ProtectedRoute>
+            <ProjectSettingsPage />
           </ProtectedRoute>
         } />
 

@@ -18,7 +18,7 @@ const parseDateOnly = (val) => {
 export const getCustomerDashboardInfo = async (req, res) => {
   try {
     const [customers] = await db.query("SELECT * FROM customers ORDER BY name ASC");
-    const [assets] = await db.query("SELECT a.id, a.asset_type, a.model_no, a.serial_no, a.license_no, a.expiry_date, a.customer_id, c.name as customer_name FROM assets a JOIN customers c ON a.customer_id = c.id WHERE a.customer_id IS NOT NULL");
+    const [assets] = await db.query("SELECT a.id, a.asset_type, a.model_no, a.serial_no, a.license_no, a.expiry_date, a.customer_id, c.name as customer_name FROM customer_assets a JOIN customers c ON a.customer_id = c.id");
     
     // Fetch recent tickets/activities for feed
     const [recentTickets] = await db.query(`
@@ -64,7 +64,7 @@ export const getCustomerDashboardInfo = async (req, res) => {
     const [contacts] = await db.query("SELECT * FROM customer_contacts");
 
     // Fetch serials/assets
-    const [customerAssets] = await db.query("SELECT id, customer_id, asset_type, model_no FROM assets WHERE customer_id IS NOT NULL");
+    const [customerAssets] = await db.query("SELECT id, customer_id, asset_type, model_no FROM customer_assets");
 
     let healthyCount = 0;
     let attentionReqCount = 0;
@@ -178,7 +178,7 @@ export const getCustomers = async (req, res) => {
     const [customers] = await db.query("SELECT * FROM customers ORDER BY name ASC");
     const [serials] = await db.query("SELECT * FROM customer_serials");
     const [contacts] = await db.query("SELECT * FROM customer_contacts");
-    const [assets] = await db.query("SELECT id, asset_type, model_no, serial_no, license_no, expiry_date, customer_id FROM assets WHERE customer_id IS NOT NULL");
+    const [assets] = await db.query("SELECT id, asset_type, model_no, serial_no, license_no, expiry_date, customer_id FROM customer_assets");
 
     const fullData = customers.map(customer => ({
       ...customer,
@@ -262,13 +262,7 @@ export const createCustomer = async (req, res) => {
       }
     }
 
-    // 4. Update assets
-    if (assets && Array.isArray(assets) && assets.length > 0) {
-      await connection.query(
-        "UPDATE assets SET customer_id = ?, status = 'assigned_customer' WHERE id IN (?)",
-        [customerId, assets]
-      );
-    }
+    // Assets link logic removed
 
     await connection.commit();
     res.status(201).json({
@@ -355,19 +349,7 @@ export const updateCustomer = async (req, res) => {
       }
     }
 
-    // 4. Update assets association
-    // Reset assets that were assigned to this customer to available
-    await connection.query(
-      "UPDATE assets SET customer_id = NULL, status = 'available' WHERE customer_id = ?",
-      [id]
-    );
-    // Assign new selected assets
-    if (assets && Array.isArray(assets) && assets.length > 0) {
-      await connection.query(
-        "UPDATE assets SET customer_id = ?, status = 'assigned_customer' WHERE id IN (?)",
-        [id, assets]
-      );
-    }
+    // Assets link logic removed
 
     await connection.commit();
     res.json({ status: "success", message: "Customer updated successfully" });
@@ -423,7 +405,8 @@ export const getCustomerDetails = async (req, res) => {
     const [moms] = await db.query("SELECT * FROM customer_moms WHERE customer_id = ? ORDER BY meeting_date DESC", [id]);
     const [actionItems] = await db.query("SELECT * FROM customer_action_items WHERE customer_id = ?", [id]);
     const [timeline] = await db.query("SELECT * FROM customer_timelines WHERE customer_id = ? ORDER BY date DESC", [id]);
-    const [assets] = await db.query("SELECT id, asset_type, model_no, serial_no, license_no, expiry_date, status, given_date FROM assets WHERE customer_id = ?", [id]);
+    const [assets] = await db.query("SELECT id, customer_id, asset_type, model_no, serial_no, license_no, expiry_date, status, given_date, specs, oem_account_number, asset_name FROM customer_assets WHERE customer_id = ?", [id]);
+    const [oemContacts] = await db.query("SELECT * FROM customer_oem_contacts WHERE customer_id = ? ORDER BY id ASC", [id]);
 
     // Fetch sales opportunities
     const [opportunities] = await db.query(
@@ -492,6 +475,7 @@ export const getCustomerDetails = async (req, res) => {
         actionItems,
         timeline,
         assets,
+        oemContacts,
         opportunities,
         employeeUtilization
       },
@@ -602,10 +586,10 @@ export const syncCustomerContacts = async (req, res) => {
 export const createCustomerTechnology = async (req, res) => {
   try {
     const { id } = req.params;
-    const { technology, product, licenses, end_date } = req.body;
+    const { technology, product, licenses, oem, end_date } = req.body;
     const [result] = await db.query(
-      "INSERT INTO customer_technologies (customer_id, technology, product, licenses, end_date) VALUES (?, ?, ?, ?, ?)",
-      [id, technology, product, licenses || null, parseDateOnly(end_date)]
+      "INSERT INTO customer_technologies (customer_id, technology, product, licenses, oem, end_date) VALUES (?, ?, ?, ?, ?, ?)",
+      [id, technology, product, licenses || null, oem || null, parseDateOnly(end_date)]
     );
     res.status(201).json({ status: "success", id: result.insertId });
   } catch (error) {
@@ -617,10 +601,10 @@ export const createCustomerTechnology = async (req, res) => {
 export const updateCustomerTechnology = async (req, res) => {
   try {
     const { id, techId } = req.params;
-    const { technology, product, licenses, end_date } = req.body;
+    const { technology, product, licenses, oem, end_date } = req.body;
     await db.query(
-      "UPDATE customer_technologies SET technology = ?, product = ?, licenses = ?, end_date = ? WHERE id = ? AND customer_id = ?",
-      [technology, product, licenses || null, parseDateOnly(end_date), techId, id]
+      "UPDATE customer_technologies SET technology = ?, product = ?, licenses = ?, oem = ?, end_date = ? WHERE id = ? AND customer_id = ?",
+      [technology, product, licenses || null, oem || null, parseDateOnly(end_date), techId, id]
     );
     res.json({ status: "success", message: "Technology updated" });
   } catch (error) {
@@ -834,37 +818,132 @@ export const deleteCustomerTimeline = async (req, res) => {
   }
 };
 
-// --- Customer Assets direct link ---
-export const updateCustomerAssets = async (req, res) => {
-  const { id } = req.params;
-  const { assets } = req.body; // Array of asset IDs
-  const connection = await db.getConnection();
+// --- Customer Assets CRUD ---
+export const createCustomerAsset = async (req, res) => {
   try {
-    await connection.beginTransaction();
-    
-    // Reset previously linked assets to available
-    await connection.query(
-      "UPDATE assets SET customer_id = NULL, status = 'available' WHERE customer_id = ?",
-      [id]
-    );
-    
-    // Link newly selected assets
-    if (assets && Array.isArray(assets) && assets.length > 0) {
-      await connection.query(
-        "UPDATE assets SET customer_id = ?, status = 'assigned_customer' WHERE id IN (?)",
-        [id, assets]
-      );
+    const { id } = req.params;
+    const { asset_type, asset_name, model_no, serial_no, license_no, specs, given_date, expiry_date, oem_account_number, status } = req.body;
+
+    if (!asset_type) {
+      return res.status(400).json({ message: "Asset Type is required" });
     }
-    
-    await connection.commit();
-    res.json({ status: "success", message: "Customer assets updated successfully" });
+
+    const [result] = await db.query(
+      `INSERT INTO customer_assets (
+        customer_id, asset_type, asset_name, model_no, serial_no, license_no, 
+        specs, given_date, expiry_date, oem_account_number, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        asset_type,
+        asset_name || null,
+        model_no || null,
+        serial_no || null,
+        license_no || null,
+        specs || null,
+        parseDateOnly(given_date),
+        parseDateOnly(expiry_date),
+        oem_account_number || null,
+        status || 'Active'
+      ]
+    );
+
+    res.status(201).json({ status: "success", assetId: result.insertId });
   } catch (error) {
-    await connection.rollback();
-    console.error("Update customer assets error:", error);
-    res.status(500).json({ message: "Server error updating customer assets" });
-  } finally {
-    connection.release();
+    console.error("Create customer asset error:", error);
+    res.status(500).json({ message: "Server error creating client asset" });
+  }
+};
+
+export const updateCustomerAsset = async (req, res) => {
+  try {
+    const { id, assetId } = req.params;
+    const { asset_type, asset_name, model_no, serial_no, license_no, specs, given_date, expiry_date, oem_account_number, status } = req.body;
+
+    if (!asset_type) {
+      return res.status(400).json({ message: "Asset Type is required" });
+    }
+
+    await db.query(
+      `UPDATE customer_assets 
+       SET asset_type = ?, asset_name = ?, model_no = ?, serial_no = ?, license_no = ?, 
+           specs = ?, given_date = ?, expiry_date = ?, oem_account_number = ?, status = ?
+       WHERE id = ? AND customer_id = ?`,
+      [
+        asset_type,
+        asset_name || null,
+        model_no || null,
+        serial_no || null,
+        license_no || null,
+        specs || null,
+        parseDateOnly(given_date),
+        parseDateOnly(expiry_date),
+        oem_account_number || null,
+        status || 'Active',
+        assetId,
+        id
+      ]
+    );
+
+    res.json({ status: "success", message: "Client asset updated successfully" });
+  } catch (error) {
+    console.error("Update customer asset error:", error);
+    res.status(500).json({ message: "Server error updating client asset" });
+  }
+};
+
+export const deleteCustomerAsset = async (req, res) => {
+  try {
+    const { id, assetId } = req.params;
+    await db.query("DELETE FROM customer_assets WHERE id = ? AND customer_id = ?", [assetId, id]);
+    res.json({ status: "success", message: "Client asset deleted successfully" });
+  } catch (error) {
+    console.error("Delete customer asset error:", error);
+    res.status(500).json({ message: "Server error deleting client asset" });
   }
 };
 
 
+// --- Customer OEM Contacts CRUD ---
+export const createCustomerOemContact = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { oem, name, phone, email, relation, remarks } = req.body;
+    if (!oem) return res.status(400).json({ message: "OEM name is required" });
+    const [result] = await db.query(
+      "INSERT INTO customer_oem_contacts (customer_id, oem, name, phone, email, relation, remarks) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      [id, oem, name || null, phone || null, email || null, relation || null, remarks || null]
+    );
+    res.status(201).json({ status: "success", id: result.insertId });
+  } catch (error) {
+    console.error("Create OEM contact error:", error);
+    res.status(500).json({ message: "Server error creating OEM contact" });
+  }
+};
+
+export const updateCustomerOemContact = async (req, res) => {
+  try {
+    const { id, contactId } = req.params;
+    const { oem, name, phone, email, relation, remarks } = req.body;
+    if (!oem) return res.status(400).json({ message: "OEM name is required" });
+    await db.query(
+      "UPDATE customer_oem_contacts SET oem = ?, name = ?, phone = ?, email = ?, relation = ?, remarks = ? WHERE id = ? AND customer_id = ?",
+      [oem, name || null, phone || null, email || null, relation || null, remarks || null, contactId, id]
+    );
+    res.json({ status: "success", message: "OEM contact updated" });
+  } catch (error) {
+    console.error("Update OEM contact error:", error);
+    res.status(500).json({ message: "Server error updating OEM contact" });
+  }
+};
+
+export const deleteCustomerOemContact = async (req, res) => {
+  try {
+    const { id, contactId } = req.params;
+    await db.query("DELETE FROM customer_oem_contacts WHERE id = ? AND customer_id = ?", [contactId, id]);
+    res.json({ status: "success", message: "OEM contact deleted" });
+  } catch (error) {
+    console.error("Delete OEM contact error:", error);
+    res.status(500).json({ message: "Server error deleting OEM contact" });
+  }
+};

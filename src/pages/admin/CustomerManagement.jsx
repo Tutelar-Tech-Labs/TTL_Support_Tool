@@ -27,7 +27,6 @@ import EngineerLayout from "../../components/common/EngineerLayout";
 
 export default function CustomerManagement() {
   const [customers, setCustomers] = useState([]);
-  const [assets, setAssets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -42,8 +41,7 @@ export default function CustomerManagement() {
     status: "Active",
     onboarding_date: new Date().toISOString().split('T')[0],
     serials: [{ serial_no: "", unique_id: "" }],
-    contacts: [{ contact_name: "", phone: "", email: "" }],
-    assets: []
+    contacts: [{ contact_name: "", phone: "", email: "" }]
   });
 
   const API_URL = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
@@ -52,25 +50,15 @@ export default function CustomerManagement() {
     try {
       setLoading(true);
       const token = localStorage.getItem("token");
-      const [custRes, assetRes] = await Promise.all([
-        fetch(`${API_URL}/api/customers`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        }),
-        fetch(`${API_URL}/api/assets`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        })
-      ]);
+      const response = await fetch(`${API_URL}/api/customers`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
 
-      if (custRes.ok) {
-        const custData = await custRes.json();
+      if (response.ok) {
+        const custData = await response.json();
         setCustomers(custData);
       } else {
         toast.error("Failed to fetch customers");
-      }
-
-      if (assetRes.ok) {
-        const assetData = await assetRes.json();
-        setAssets(assetData);
       }
     } catch (error) {
       console.error("Error fetching data:", error);
@@ -104,13 +92,7 @@ export default function CustomerManagement() {
     setFormData({ ...formData, contacts: newContacts });
   };
 
-  const handleAssetToggle = (assetId) => {
-    const isSelected = formData.assets.includes(assetId);
-    const newAssets = isSelected 
-      ? formData.assets.filter(id => id !== assetId)
-      : [...formData.assets, assetId];
-    setFormData({ ...formData, assets: newAssets });
-  };
+  // Asset Toggle logic removed
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -151,9 +133,8 @@ export default function CustomerManagement() {
           sales_owner: "",
           status: "Active",
           onboarding_date: new Date().toISOString().split('T')[0],
-          serials: [{ serial_no: "", unique_id: "" }],
-          contacts: [{ contact_name: "", phone: "", email: "" }],
-          assets: []
+          serials: [{ serial_no: "", unique_id: "" }], 
+          contacts: [{ contact_name: "", phone: "", email: "" }]
         });
         fetchData();
       } else {
@@ -201,10 +182,7 @@ export default function CustomerManagement() {
         : [{ serial_no: "", unique_id: "" }],
       contacts: customer.contacts && customer.contacts.length > 0
         ? customer.contacts.map(c => ({ contact_name: c.contact_name, phone: c.phone || "", email: c.email || "" }))
-        : [{ contact_name: "", phone: "", email: "" }],
-      assets: customer.assets && customer.assets.length > 0
-        ? customer.assets.map(a => a.id)
-        : []
+        : [{ contact_name: "", phone: "", email: "" }]
     });
     setIsModalOpen(true);
   };
@@ -228,10 +206,7 @@ export default function CustomerManagement() {
   const atRiskCustomers = customers.filter(c => c.status === "At Risk" || c.status === "at_risk").length;
   const inactiveCustomers = customers.filter(c => c.status === "Inactive" || c.status === "inactive").length;
 
-  const selectableAssets = assets.filter(asset => 
-    asset.status === 'available' || 
-    (editingCustomer && asset.customer_id === editingCustomer.id)
-  );
+  // Selectable assets filter removed
 
   const getAssetIcon = (type) => {
     const t = type?.toLowerCase() || '';
@@ -595,52 +570,7 @@ export default function CustomerManagement() {
                   />
                 </div>
               </div>
-
-              {/* Link Asset Section */}
-              <div className="space-y-3 pb-5 border-b border-slate-150 dark:border-zinc-800">
-                <div className="flex items-center gap-2 pl-1 border-l-2 border-indigo-500">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">Link Inventory Assets</h3>
-                </div>
-                
-                <div className="border border-slate-200 dark:border-zinc-800 rounded-lg p-4 max-h-[160px] overflow-y-auto bg-slate-50/50 dark:bg-zinc-950/20 space-y-2">
-                  {selectableAssets.length === 0 ? (
-                    <div className="text-xs text-slate-400 py-2">
-                      No available assets found. Create available assets in Asset Management.
-                    </div>
-                  ) : (
-                    selectableAssets.map(asset => {
-                      const isChecked = formData.assets.includes(asset.id);
-                      const AssetIcon = getAssetIcon(asset.asset_type);
-                      return (
-                        <label key={asset.id} className={`flex items-start gap-3 p-2.5 rounded-lg border transition-all cursor-pointer select-none ${
-                          isChecked 
-                            ? 'border-indigo-250 bg-indigo-50/20 dark:border-indigo-900/30 dark:bg-indigo-950/10' 
-                            : 'border-slate-150 hover:bg-slate-100 dark:border-zinc-850 dark:hover:bg-zinc-800/40'
-                        }`}>
-                          <input
-                            type="checkbox"
-                            className="mt-0.5 text-indigo-650 rounded border-slate-350 focus:ring-0"
-                            checked={isChecked}
-                            onChange={() => handleAssetToggle(asset.id)}
-                          />
-                          <div className="flex items-center gap-2 text-xs text-slate-700 dark:text-zinc-350">
-                            <AssetIcon className="w-3.5 h-3.5 text-slate-455" />
-                            <span className="font-semibold text-slate-900 dark:text-white">{asset.asset_type}</span>
-                            {asset.model_no && <span>{asset.model_no}</span>}
-                            {asset.serial_no && <span className="text-slate-450 dark:text-zinc-500 font-mono">(S/N: {asset.serial_no})</span>}
-                            {asset.license_no && <span className="text-indigo-600 dark:text-indigo-400 font-mono">(LIC: {asset.license_no})</span>}
-                            {asset.customer_id && asset.customer_id === editingCustomer?.id && (
-                              <span className="px-1.5 py-0.2 text-[9px] font-bold bg-indigo-100 dark:bg-indigo-900/30 text-indigo-750 dark:text-indigo-400 rounded">
-                                Assigned
-                              </span>
-                            )}
-                          </div>
-                        </label>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
+              {/* Link Asset Section Removed */}
 
               {/* Point of Contacts Section */}
               <div className="space-y-4 pb-4">

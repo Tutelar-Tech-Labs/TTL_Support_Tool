@@ -30,7 +30,7 @@ const PunchClockCard = ({ onPunchUpdate, refreshTrigger }) => {
       const todayIST = new Date(now.getTime() + istOffset).toISOString().split('T')[0];
 
       if (punchDate === todayIST) {
-        startTimer(new Date(punch.punchIn));
+        startTimer(new Date(punch.punchIn), punchDate);
       } else {
         // Stale punch from a previous day — stop timer, show 0h
         if (timerRef.current) clearInterval(timerRef.current);
@@ -48,7 +48,7 @@ const PunchClockCard = ({ onPunchUpdate, refreshTrigger }) => {
     }
   }, [punch]);
 
-  const startTimer = (punchInTime) => {
+  const startTimer = (punchInTime, punchDateIST) => {
     if (timerRef.current) clearInterval(timerRef.current);
     const update = () => {
       const now = Date.now();
@@ -57,7 +57,6 @@ const PunchClockCard = ({ onPunchUpdate, refreshTrigger }) => {
       // Check if we've crossed midnight IST
       const istOffset = 5.5 * 60 * 60 * 1000;
       const todayIST = new Date(now + istOffset).toISOString().split('T')[0];
-      const punchDateIST = punch?.date;
 
       if (punchDateIST && todayIST !== punchDateIST) {
         // Midnight has passed! Stop the timer
@@ -130,6 +129,15 @@ const PunchClockCard = ({ onPunchUpdate, refreshTrigger }) => {
 
   const handlePunchOutConfirm = async () => {
     setShowPunchOutModal(false);
+
+    // Guard: check token exists before proceeding
+    const token = localStorage.getItem('token');
+    if (!token) {
+      toast.error('Session expired. Please log in again.');
+      window.location.href = '/';
+      return;
+    }
+
     setIsLoading(true);
     try {
       const response = await punchAPI.punchOut();
@@ -138,7 +146,10 @@ const PunchClockCard = ({ onPunchUpdate, refreshTrigger }) => {
       if (timerRef.current) clearInterval(timerRef.current);
       onPunchUpdate?.();
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Failed to punch out');
+      const msg = error.response?.data?.message || 'Failed to punch out';
+      toast.error(msg);
+      // Re-fetch to sync UI with actual server state
+      fetchTodayPunch();
     } finally {
       setIsLoading(false);
     }

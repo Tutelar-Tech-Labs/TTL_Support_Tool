@@ -25,7 +25,12 @@ import {
   deleteCustomerActionItem,
   createCustomerTimeline,
   deleteCustomerTimeline,
-  updateCustomerAssets
+  createCustomerAsset,
+  updateCustomerAsset,
+  deleteCustomerAsset,
+  createCustomerOemContact,
+  updateCustomerOemContact,
+  deleteCustomerOemContact
 } from "../controllers/customerController.js";
 import { verifyToken } from "../middlewares/authMiddleware.js";
 
@@ -76,6 +81,13 @@ router.post("/:id/timeline", createCustomerTimeline);
 router.delete("/:id/timeline/:timeId", deleteCustomerTimeline);
 
 // Assets
-router.put("/:id/assets", updateCustomerAssets);
+router.post("/:id/assets", createCustomerAsset);
+router.put("/:id/assets/:assetId", updateCustomerAsset);
+router.delete("/:id/assets/:assetId", deleteCustomerAsset);
+
+// OEM Contacts
+router.post("/:id/oem-contacts", createCustomerOemContact);
+router.put("/:id/oem-contacts/:contactId", updateCustomerOemContact);
+router.delete("/:id/oem-contacts/:contactId", deleteCustomerOemContact);
 
 export default router;

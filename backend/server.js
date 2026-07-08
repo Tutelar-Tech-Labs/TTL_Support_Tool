@@ -9,12 +9,14 @@ import approvalRoutes from "./routes/approvalRoutes.js";
 import salesRoutes from "./routes/salesRoutes.js";
 import salesApprovalRoutes from "./routes/salesApprovalRoutes.js";
 import reimbursementRoutes from "./routes/reimbursementRoutes.js";
+import pmRoutes from "./routes/pmRoutes.js";
 
 import connectMongoDB from "./config/mongo.js";
 import mongoRoutes from "./routes/mongoRoutes.js";
 import customerRoutes from "./routes/customerRoutes.js";
 import assetRoutes from "./routes/assetRoutes.js";
 import startMidnightCron from "./services/midnightPunchCleanup.js";
+import startPmCleanupCron from "./services/pmCleanupService.js";
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -75,6 +77,7 @@ app.use("/api/reimbursement", reimbursementRoutes);
 app.use("/api/customers", customerRoutes);
 app.use("/api/assets", assetRoutes);
 app.use("/api", mongoRoutes); // Mount attendance routes
+app.use("/api/pm", pmRoutes); // Project Management module
 
 
 // Fallback for SPA: Redirect all non-API/non-static routes to index.html
@@ -88,5 +91,6 @@ app.get("*", (req, res) => {
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
   startMidnightCron(); // Start midnight punch cleanup cron job
+  startPmCleanupCron(); // Start unreferenced PM image uploads cleanup cron job
 });
 

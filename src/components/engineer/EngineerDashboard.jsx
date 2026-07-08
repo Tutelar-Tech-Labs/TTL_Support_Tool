@@ -83,7 +83,10 @@ export default function EngineerDashboard() {
   useEffect(() => {
     const fetchTickets = async () => {
       try {
-        const response = await fetch(`${import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`}/api/tickets/dashboard`);
+        const token = localStorage.getItem('token');
+        const response = await fetch(`${import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`}/api/tickets/dashboard`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
         const data = await response.json();
         // Map API response to UI model
         const mappedTickets = data.map(t => ({
@@ -179,7 +182,7 @@ export default function EngineerDashboard() {
   // Unique lists for filter dropdowns (from my tickets)
   const uniqueCustomers = ['All', ...getUniqueFilterValues(myTickets.map(t => t.customer))];
   const uniqueProducts = ['All', ...getUniqueFilterValues(myTickets.map(t => t.product))];
-  const uniqueStatuses = ['All', ...getUniqueFilterValues(myTickets.map(t => t.status))];
+  const uniqueStatuses = ['All', 'Open', 'In Progress', 'Pending from Customer', 'Pending with Palo Alto TAC', 'Closed'];
 
   // Apply filter to my tickets
   const filteredMyTickets = myTickets.filter(t => {

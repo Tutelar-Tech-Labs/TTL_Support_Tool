@@ -8,11 +8,9 @@ export const getAssets = async (req, res) => {
     const [assets] = await db.query(`
       SELECT 
         a.*, 
-        u.name as user_name, u.email as user_email,
-        c.name as customer_name
+        u.name as user_name, u.email as user_email
       FROM assets a
       LEFT JOIN users u ON a.user_id = u.id
-      LEFT JOIN customers c ON a.customer_id = c.id
       ORDER BY a.created_at DESC
     `);
     res.json(assets);
@@ -41,7 +39,7 @@ export const getUserAssets = async (req, res) => {
 // @access  Private/Admin
 export const createAsset = async (req, res) => {
   try {
-    const { user_id, customer_id, asset_type, model_no, serial_no, specs, given_date, status, license_no, expiry_date } = req.body;
+    const { user_id, asset_type, model_no, serial_no, specs, given_date, status, license_no, expiry_date, oem_account_number, asset_name } = req.body;
     
     if (!asset_type) {
       return res.status(400).json({ message: "Asset Type is required" });
@@ -50,8 +48,8 @@ export const createAsset = async (req, res) => {
     const assignedStatus = status || 'available';
 
     const [result] = await db.query(
-      "INSERT INTO assets (user_id, customer_id, asset_type, model_no, serial_no, specs, given_date, status, license_no, expiry_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [user_id || null, customer_id || null, asset_type, model_no || null, serial_no || null, specs || null, given_date || new Date(), assignedStatus, license_no || null, expiry_date || null]
+      "INSERT INTO assets (user_id, asset_type, model_no, serial_no, specs, given_date, status, license_no, expiry_date, oem_account_number, asset_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [user_id || null, asset_type, model_no || null, serial_no || null, specs || null, given_date || new Date(), assignedStatus, license_no || null, expiry_date || null, oem_account_number || null, asset_name || null]
     );
 
     res.status(201).json({
@@ -71,11 +69,11 @@ export const createAsset = async (req, res) => {
 export const updateAsset = async (req, res) => {
   try {
     const { id } = req.params;
-    const { user_id, customer_id, asset_type, model_no, serial_no, specs, given_date, return_date, status, license_no, expiry_date } = req.body;
+    const { user_id, asset_type, model_no, serial_no, specs, given_date, return_date, status, license_no, expiry_date, oem_account_number, asset_name } = req.body;
 
     const [result] = await db.query(
-      "UPDATE assets SET user_id = ?, customer_id = ?, asset_type = ?, model_no = ?, serial_no = ?, specs = ?, given_date = ?, return_date = ?, status = ?, license_no = ?, expiry_date = ? WHERE id = ?",
-      [user_id || null, customer_id || null, asset_type, model_no || null, serial_no || null, specs || null, given_date || null, return_date || null, status, license_no || null, expiry_date || null, id]
+      "UPDATE assets SET user_id = ?, asset_type = ?, model_no = ?, serial_no = ?, specs = ?, given_date = ?, return_date = ?, status = ?, license_no = ?, expiry_date = ?, oem_account_number = ?, asset_name = ? WHERE id = ?",
+      [user_id || null, asset_type, model_no || null, serial_no || null, specs || null, given_date || null, return_date || null, status, license_no || null, expiry_date || null, oem_account_number || null, asset_name || null, id]
     );
 
     if (result.affectedRows === 0) {

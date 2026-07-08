@@ -56,7 +56,10 @@ export default function TicketDetailsView() {
 
   const fetchTicketDetails = async () => {
     try {
-      const response = await fetch(`${API_URL}/api/tickets/${id}`);
+      const token = localStorage.getItem('token');
+      const response = await fetch(`${API_URL}/api/tickets/${id}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
       const data = await response.json();
 
       if (response.ok) {
@@ -273,6 +276,8 @@ export default function TicketDetailsView() {
         return "bg-purple-100 text-purple-700 border-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:border-purple-800";
       case "Pending from Customer":
         return "bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/30 dark:text-orange-300 dark:border-orange-800";
+      case "Pending with Palo Alto TAC":
+        return "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800";
       case "Closed":
         return "bg-gray-100 text-gray-700 border-gray-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
       default:
@@ -335,8 +340,10 @@ export default function TicketDetailsView() {
         finalTicketState.closeDate = nowStr;
       }
 
+      const token = localStorage.getItem('token');
       const response = await fetch(`${API_URL}/api/tickets/${ticket.id}`, {
         method: 'PUT',
+        headers: { 'Authorization': `Bearer ${token}` },
         body: formData
       });
 
@@ -417,9 +424,10 @@ export default function TicketDetailsView() {
     setTicket(updatedTicket);
 
     try {
+      const token = localStorage.getItem('token');
       const response = await fetch(`${API_URL}/api/tickets/${ticket.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({
           status: "Closed",
           severity: ticket.severity,
@@ -455,8 +463,10 @@ export default function TicketDetailsView() {
     }
 
     try {
+      const token = localStorage.getItem('token');
       const response = await fetch(`${API_URL}/api/tickets/${ticket.id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
       });
 
       if (response.ok) {
@@ -502,9 +512,10 @@ export default function TicketDetailsView() {
 
     try {
       // Call update API
+      const token = localStorage.getItem('token');
       const response = await fetch(`${API_URL}/api/tickets/${ticket.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({
           status: ticket.status,
           severity: ticket.severity,
@@ -535,6 +546,66 @@ export default function TicketDetailsView() {
     }
   };
 
+  const handlePendingTACStatus = async (targetStatus) => {
+    const now = new Date().toISOString();
+    const eventMsg = targetStatus === 'Pending with Palo Alto TAC'
+      ? 'Status changed to Pending with Palo Alto TAC'
+      : 'Status changed to Open';
+
+    const newTimeline = [
+      ...ticket.timeline,
+      {
+        date: now,
+        event: eventMsg,
+        user: currentUserName,
+        type: 'update'
+      }
+    ];
+
+    // Optimistic update
+    setTicket(prev => ({ ...prev, status: targetStatus, timeline: newTimeline }));
+    setInitialStatus(targetStatus);
+
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`${API_URL}/api/tickets/${ticket.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({
+          status: targetStatus,
+          severity: ticket.severity,
+          issue_subject: ticket.issueSubject,
+          issue_description: ticket.issueDescription,
+          engineer_remarks: ticket.engineerRemarks,
+          problem_resolution: ticket.problemResolution,
+          rough_notes: ticket.roughNotes,
+          reference_url: ticket.referenceUrl,
+          ticket_type: ticket.type,
+          technology_domain: ticket.technologyDomain,
+          oem_tac_involved: ticket.oemTacInvolved,
+          tac_case_number: ticket.tacCaseNumber,
+          timeline: newTimeline
+        })
+      });
+
+      if (response.ok) {
+        toast.success(
+          targetStatus === 'Pending with Palo Alto TAC'
+            ? 'Status set to Pending with Palo Alto TAC'
+            : 'Ticket re-opened successfully'
+        );
+      } else {
+        toast.error('Failed to update ticket status');
+        // Rollback
+        fetchTicketDetails();
+      }
+    } catch (e) {
+      console.error('Error updating TAC status:', e);
+      toast.error('Error updating ticket status');
+      fetchTicketDetails();
+    }
+  };
+
   const handleCloseTicket = async () => {
     const now = new Date().toISOString();
     
@@ -553,9 +624,10 @@ export default function TicketDetailsView() {
     }));
 
     try {
+      const token = localStorage.getItem('token');
       const response = await fetch(`${API_URL}/api/tickets/${ticket.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({
           status: 'Closed',
           close_date: now,
@@ -626,9 +698,10 @@ export default function TicketDetailsView() {
 
   const handleSaveRoughNotes = async () => {
     try {
+      const token = localStorage.getItem('token');
       const response = await fetch(`${API_URL}/api/tickets/${ticket.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({
           status: ticket.status,
           severity: ticket.severity,
@@ -738,9 +811,10 @@ export default function TicketDetailsView() {
     }
 
     try {
+      const token = localStorage.getItem('token');
       const resp = await fetch(`${API_URL}/api/tickets/${ticket.id}/transfer`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({
           assigned_engineer: ticket.assignedEngineer,
           userName: currentUserName
@@ -897,6 +971,7 @@ export default function TicketDetailsView() {
                       <option value="Open">Open</option>
                       <option value="In Progress">In Progress</option>
                       <option value="Pending from Customer">Pending from Customer</option>
+                      <option value="Pending with Palo Alto TAC">Pending with Palo Alto TAC</option>
                       <option value="Closed">Closed</option>
                     </select>
                   ) : (
@@ -1166,8 +1241,10 @@ export default function TicketDetailsView() {
                               onClick={async () => {
                                 if (!window.confirm("Delete this attachment?")) return;
                                 try {
+                                  const token = localStorage.getItem('token');
                                   const resp = await fetch(`${API_URL}/api/tickets/${ticket.id}/attachments/${file.id}`, {
-                                    method: 'DELETE'
+                                    method: 'DELETE',
+                                    headers: { 'Authorization': `Bearer ${token}` }
                                   });
                                   if (resp.ok) {
                                     setTicket(prev => ({
@@ -1293,8 +1370,10 @@ export default function TicketDetailsView() {
                           fd.append('rough_notes', ticket.roughNotes);
                           fd.append('timeline', JSON.stringify(updatedTimeline));
                           fd.append('attachment', feedbackFile);
+                          const token = localStorage.getItem('token');
                           const resp = await fetch(`${API_URL}/api/tickets/${ticket.id}`, {
                             method: 'PUT',
+                            headers: { 'Authorization': `Bearer ${token}` },
                             body: fd
                           });
                           if (resp.ok) {
@@ -1604,6 +1683,25 @@ export default function TicketDetailsView() {
                 </div>
               )}
 
+              {ticket.status !== 'Closed' && (
+                ticket.status === 'Pending with Palo Alto TAC' ? (
+                  <button
+                    onClick={() => handlePendingTACStatus('Open')}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium shadow-md transition-all active:scale-95"
+                  >
+                    <ArrowRightCircle className="w-4 h-4" />
+                    Set Back to Open
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => handlePendingTACStatus('Pending with Palo Alto TAC')}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 text-sm font-medium shadow-md transition-all active:scale-95"
+                  >
+                    <Clock className="w-4 h-4" />
+                    Pending with Palo Alto TAC
+                  </button>
+                )
+              )}
               <button
                 onClick={() => setShowResolveModal(true)}
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-rose-600 text-white rounded-lg hover:bg-rose-700 text-sm font-medium shadow-md transition-all active:scale-95"
