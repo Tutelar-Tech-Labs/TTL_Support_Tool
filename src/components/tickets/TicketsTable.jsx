@@ -21,7 +21,10 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
       const results = await Promise.all(
         missing.map(async (t) => {
           try {
-            const res = await fetch(`${API_URL}/api/tickets/${t.id}`);
+            const token = localStorage.getItem('token');
+            const res = await fetch(`${API_URL}/api/tickets/${t.id}`, {
+              headers: { 'Authorization': `Bearer ${token}` }
+            });
             const data = await res.json();
             if (res.ok && data && data.ticket) {
               return [t.id, data];

@@ -38,7 +38,7 @@ export default function TicketCreationForm() {
     problemResolution: "",
     attachment: null,
     referenceUrls: [""],
-    openDate: (() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`; })(),
+    openDate: (() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; })(),
     closeDate: "",
   });
 
@@ -419,14 +419,13 @@ export default function TicketCreationForm() {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">
-                  Serial No {!isInternal && <span className="text-red-500">*</span>}
+                  Serial No
                 </label>
                 {!isOtherSelected && selectedCustomer ? (
                   <select
                     className="input"
                     value={formData.customerId}
                     onChange={handleSerialChange}
-                    required={!isInternal}
                   >
                     <option value="">Select Serial No</option>
                     {selectedCustomer.serials?.map((s, idx) => (
@@ -440,7 +439,6 @@ export default function TicketCreationForm() {
                     onChange={(e) => setFormData({ ...formData, customerId: e.target.value })}
                     className="input"
                     placeholder="CUS-1XXXX"
-                    required={!isInternal}
                   />
                 )}
               </div>

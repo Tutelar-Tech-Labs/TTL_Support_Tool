@@ -103,8 +103,10 @@ export default function AdminDashboard() {
 
     const fetchData = async () => {
       try {
+        const token = localStorage.getItem('token');
+        const authHeaders = { 'Authorization': `Bearer ${token}` };
         const [ticketsRes, approvalsRes] = await Promise.all([
-          fetch(`${import.meta.env.VITE_API_URL}/api/tickets/dashboard`),
+          fetch(`${import.meta.env.VITE_API_URL}/api/tickets/dashboard`, { headers: authHeaders }),
           fetch(`${import.meta.env.VITE_API_URL}/api/approvals`)
         ]);
 
@@ -251,7 +253,7 @@ export default function AdminDashboard() {
   const uniqueCustomers = ['All', ...getUniqueFilterValues(tickets.map(t => t.customer))];
   const uniqueProducts = ['All', ...getUniqueFilterValues(tickets.map(t => t.product))];
   const uniqueEngineers = ['All', ...getUniqueFilterValues(tickets.map(t => t.assigned_engineer))];
-  const uniqueStatuses = ['All', ...getUniqueFilterValues(tickets.map(t => t.status))];
+  const uniqueStatuses = ['All', 'Open', 'In Progress', 'Pending from Customer', 'Pending with Palo Alto TAC', 'Closed'];
 
   const filteredTickets = tickets.filter(t => {
     const matchCustomer = filterCustomer === 'All' || 

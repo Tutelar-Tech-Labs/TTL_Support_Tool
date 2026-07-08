@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import toast from "react-hot-toast";
-import { 
-  Building, Users, Cpu, ShieldCheck, StickyNote, Clock, Activity, 
-  Plus, Trash2, Edit, Save, Search, ArrowLeft, Calendar, Mail, 
-  Phone, Briefcase, MapPin, Globe, CheckCircle2, AlertTriangle, 
+import {
+  Building, Users, Cpu, ShieldCheck, StickyNote, Clock, Activity,
+  Plus, Trash2, Edit, Save, Search, ArrowLeft, Calendar, Mail,
+  Phone, Briefcase, MapPin, Globe, CheckCircle2, AlertTriangle,
   FileText, Shield, HardDrive, Info
 } from "lucide-react";
 import EngineerLayout from "../../components/common/EngineerLayout";
@@ -65,7 +65,20 @@ export default function CustomerDetailDashboard() {
   const [techForm, setTechForm] = useState({
     technology: "Firewall",
     product: "",
-    licenses: ""
+    licenses: "",
+    oem: ""
+  });
+
+  // OEM Contacts State
+  const [showOemContactModal, setShowOemContactModal] = useState(false);
+  const [editingOemContact, setEditingOemContact] = useState(null);
+  const [oemContactForm, setOemContactForm] = useState({
+    oem: "",
+    name: "",
+    phone: "",
+    email: "",
+    relation: "",
+    remarks: ""
   });
 
   // Support Contract State (Screen 6)
@@ -108,57 +121,111 @@ export default function CustomerDetailDashboard() {
     owner: ""
   });
 
-  // Direct Link Asset & License Modal States
-  const [showLinkAssetModal, setShowLinkAssetModal] = useState(false);
-  const [showLinkLicenseModal, setShowLinkLicenseModal] = useState(false);
-  const [allAssets, setAllAssets] = useState([]);
-  const [loadingAssets, setLoadingAssets] = useState(false);
-  const [selectedAssetIds, setSelectedAssetIds] = useState([]);
+  // Direct Add/Edit/Delete Client Assets CRUD States & Methods
+  const [showAssetModal, setShowAssetModal] = useState(false);
+  const [editingAsset, setEditingAsset] = useState(null);
+  const [assetModalType, setAssetModalType] = useState("hardware"); // hardware or license
+  const [assetForm, setAssetForm] = useState({
+    asset_type: "",
+    asset_name: "",
+    model_no: "",
+    serial_no: "",
+    license_no: "",
+    specs: "",
+    given_date: new Date().toISOString().split("T")[0],
+    expiry_date: "",
+    oem_account_number: "",
+    status: "Active"
+  });
 
-  const fetchAvailableAssets = async () => {
-    try {
-      setLoadingAssets(true);
-      const token = localStorage.getItem("token");
-      const res = await fetch(`${API_URL}/api/assets`, {
-        headers: { Authorization: `Bearer ${token}` }
+  const handleOpenAssetModal = (type, asset = null) => {
+    setAssetModalType(type);
+    if (asset) {
+      setEditingAsset(asset);
+      setAssetForm({
+        asset_type: asset.asset_type || "",
+        asset_name: asset.asset_name || "",
+        model_no: asset.model_no || "",
+        serial_no: asset.serial_no || "",
+        license_no: asset.license_no || "",
+        specs: asset.specs || "",
+        given_date: asset.given_date ? new Date(asset.given_date).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
+        expiry_date: asset.expiry_date ? new Date(asset.expiry_date).toISOString().split("T")[0] : "",
+        oem_account_number: asset.oem_account_number || "",
+        status: asset.status || "Active"
       });
-      if (res.ok) {
-        const data = await res.json();
-        setAllAssets(data);
-      } else {
-        toast.error("Failed to load assets list");
-      }
-    } catch (e) {
-      console.error(e);
-      toast.error("Error loading assets");
-    } finally {
-      setLoadingAssets(false);
+    } else {
+      setEditingAsset(null);
+      setAssetForm({
+        asset_type: type === "license" ? "Software License" : "",
+        asset_name: "",
+        model_no: "",
+        serial_no: "",
+        license_no: "",
+        specs: "",
+        given_date: new Date().toISOString().split("T")[0],
+        expiry_date: "",
+        oem_account_number: "",
+        status: "Active"
+      });
     }
+    setShowAssetModal(true);
   };
 
-  const handleSaveAssets = async () => {
+  const handleSaveAsset = async (e) => {
+    e.preventDefault();
     try {
       const token = localStorage.getItem("token");
-      const res = await fetch(`${API_URL}/api/customers/${id}/assets`, {
-        method: "PUT",
+      const url = editingAsset
+        ? `${API_URL}/api/customers/${id}/assets/${editingAsset.id}`
+        : `${API_URL}/api/customers/${id}/assets`;
+
+      const method = editingAsset ? "PUT" : "POST";
+      const payload = {
+        ...assetForm,
+        license_no: assetModalType === "license" ? assetForm.license_no : null
+      };
+
+      const res = await fetch(url, {
+        method,
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ assets: selectedAssetIds })
+        body: JSON.stringify(payload)
       });
+
       if (res.ok) {
-        toast.success("Customer assets updated successfully! 🎉");
-        setShowLinkAssetModal(false);
-        setShowLinkLicenseModal(false);
+        toast.success(`Client ${assetModalType === "license" ? "license" : "hardware asset"} ${editingAsset ? "updated" : "added"} successfully`);
+        setShowAssetModal(false);
         fetchCustomerDetails();
       } else {
         const errData = await res.json();
-        toast.error(errData.message || "Failed to update customer assets");
+        toast.error(errData.message || "Failed to save asset");
       }
-    } catch (e) {
-      console.error(e);
-      toast.error("Error updating customer assets");
+    } catch (err) {
+      console.error(err);
+      toast.error("Error saving asset");
+    }
+  };
+
+  const handleDeleteAsset = async (assetId) => {
+    if (!window.confirm("Are you sure you want to delete this client asset?")) return;
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${API_URL}/api/customers/${id}/assets/${assetId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        toast.success("Client asset deleted successfully");
+        fetchCustomerDetails();
+      } else {
+        toast.error("Failed to delete asset");
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Error deleting asset");
     }
   };
 
@@ -283,7 +350,7 @@ export default function CustomerDetailDashboard() {
     try {
       const res = await fetch(`${API_URL}/api/customers/${id}/basic`, {
         method: "PUT",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${localStorage.getItem("token")}`
         },
@@ -304,13 +371,13 @@ export default function CustomerDetailDashboard() {
   const handleSaveLocation = async (e) => {
     e.preventDefault();
     try {
-      const url = editingLoc 
-        ? `${API_URL}/api/customers/${id}/locations/${editingLoc.id}` 
+      const url = editingLoc
+        ? `${API_URL}/api/customers/${id}/locations/${editingLoc.id}`
         : `${API_URL}/api/customers/${id}/locations`;
       const method = editingLoc ? "PUT" : "POST";
       const res = await fetch(url, {
         method,
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${localStorage.getItem("token")}`
         },
@@ -355,7 +422,7 @@ export default function CustomerDetailDashboard() {
       } else {
         updatedContacts.push(contactForm);
       }
-      
+
       const res = await fetch(`${API_URL}/api/customers/${id}/contacts`, {
         method: "POST",
         headers: {
@@ -410,14 +477,14 @@ export default function CustomerDetailDashboard() {
         ...techForm,
         technology: finalCategory
       };
-      
-      const url = editingTech 
-        ? `${API_URL}/api/customers/${id}/technologies/${editingTech.id}` 
+
+      const url = editingTech
+        ? `${API_URL}/api/customers/${id}/technologies/${editingTech.id}`
         : `${API_URL}/api/customers/${id}/technologies`;
       const method = editingTech ? "PUT" : "POST";
       const res = await fetch(url, {
         method,
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${localStorage.getItem("token")}`
         },
@@ -451,16 +518,59 @@ export default function CustomerDetailDashboard() {
     }
   };
 
+  const handleSaveOemContact = async (e) => {
+    e.preventDefault();
+    try {
+      const token = localStorage.getItem("token");
+      const url = editingOemContact
+        ? `${API_URL}/api/customers/${id}/oem-contacts/${editingOemContact.id}`
+        : `${API_URL}/api/customers/${id}/oem-contacts`;
+      const method = editingOemContact ? "PUT" : "POST";
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(oemContactForm)
+      });
+      if (res.ok) {
+        toast.success(editingOemContact ? "OEM contact updated" : "OEM contact added");
+        setShowOemContactModal(false);
+        setEditingOemContact(null);
+        fetchCustomerDetails();
+      } else {
+        const err = await res.json();
+        toast.error(err.message || "Failed to save OEM contact");
+      }
+    } catch (e) {
+      toast.error("Operation failed");
+    }
+  };
+
+  const handleDeleteOemContact = async (contactId) => {
+    if (!window.confirm("Delete this OEM contact?")) return;
+    try {
+      const res = await fetch(`${API_URL}/api/customers/${id}/oem-contacts/${contactId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
+      });
+      if (res.ok) {
+        toast.success("OEM contact deleted");
+        fetchCustomerDetails();
+      }
+    } catch (e) {
+      toast.error("Delete failed");
+    }
+  };
+
   const handleSaveContract = async (e) => {
     e.preventDefault();
     try {
-      const url = editingContract 
-        ? `${API_URL}/api/customers/${id}/support/${editingContract.id}` 
+      const url = editingContract
+        ? `${API_URL}/api/customers/${id}/support/${editingContract.id}`
         : `${API_URL}/api/customers/${id}/support`;
       const method = editingContract ? "PUT" : "POST";
       const res = await fetch(url, {
         method,
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${localStorage.getItem("token")}`
         },
@@ -510,13 +620,13 @@ export default function CustomerDetailDashboard() {
     try {
       const res = await fetch(`${API_URL}/api/customers/${id}/moms`, {
         method: "POST",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${localStorage.getItem("token")}`
         },
-        body: JSON.stringify({ 
-          ...momForm, 
-          userName: localStorage.getItem("userName") || "Admin" 
+        body: JSON.stringify({
+          ...momForm,
+          userName: localStorage.getItem("userName") || "Admin"
         })
       });
       if (res.ok) {
@@ -558,7 +668,7 @@ export default function CustomerDetailDashboard() {
     try {
       const res = await fetch(`${API_URL}/api/customers/${id}/timeline`, {
         method: "POST",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${localStorage.getItem("token")}`
         },
@@ -600,7 +710,7 @@ export default function CustomerDetailDashboard() {
   return (
     <EngineerLayout>
       <div className="p-8 max-w-[1600px] mx-auto min-h-screen bg-slate-50/50 dark:bg-zinc-950/40 text-slate-800 dark:text-zinc-150">
-        
+
         {/* Breadcrumb Header */}
         <div className="flex justify-between items-center pb-4 mb-6 border-b border-slate-200 dark:border-zinc-800">
           <div className="flex items-center gap-3">
@@ -636,11 +746,10 @@ export default function CustomerDetailDashboard() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider border-b-2 transition-all -mb-px whitespace-nowrap ${
-                activeTab === tab.id
-                  ? "border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400 bg-indigo-500/5"
-                  : "border-transparent text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-white"
-              }`}
+              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider border-b-2 transition-all -mb-px whitespace-nowrap ${activeTab === tab.id
+                ? "border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400 bg-indigo-500/5"
+                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-white"
+                }`}
             >
               <tab.icon className="w-4 h-4" />
               {tab.label}
@@ -650,24 +759,23 @@ export default function CustomerDetailDashboard() {
 
         {/* TAB CONTENTS */}
         <div className="space-y-6">
-          
+
           {/* Overview Tab (Screen 2) */}
           {activeTab === "overview" && (
             <div className="space-y-6">
               {/* Core Cards Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-                
+
                 {/* Health Score Card */}
                 <div className="p-6 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm flex flex-col justify-between">
                   <div>
                     <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Health Status</span>
-                    <div 
+                    <div
                       className="group relative flex items-center gap-2 mt-2 cursor-pointer w-fit"
                     >
-                      <span className={`w-3.5 h-3.5 rounded-full ${
-                        computedHealth === "Green" ? "bg-emerald-500" :
+                      <span className={`w-3.5 h-3.5 rounded-full ${computedHealth === "Green" ? "bg-emerald-500" :
                         computedHealth === "Amber" ? "bg-amber-500" : "bg-red-500"
-                      }`} />
+                        }`} />
                       <span className="text-xl font-bold">{computedHealth}</span>
 
                       {/* Custom Tooltip */}
@@ -680,8 +788,8 @@ export default function CustomerDetailDashboard() {
                             {healthReasons.map((reason, rIdx) => {
                               const isReasonRed = reason.toLowerCase().includes('expired') || reason.toLowerCase().includes('red');
                               return (
-                                <li 
-                                  key={rIdx} 
+                                <li
+                                  key={rIdx}
                                   className={isReasonRed ? 'text-red-400 font-semibold' : 'text-amber-400 font-medium'}
                                 >
                                   {reason}
@@ -746,7 +854,7 @@ export default function CustomerDetailDashboard() {
                     <div className="grid grid-cols-2 gap-4 mt-3 text-center">
                       <div>
                         <p className="text-xl font-bold text-amber-600 dark:text-amber-450">
-                          {(customer.assets?.filter(a => { if(!a.expiry_date) return false; const diff = new Date(a.expiry_date) - now; const days = Math.ceil(diff/(1000*60*60*24)); return days >= 0 && days <= 90; }).length || 0) + (customer.support?.filter(s => { if(!s.end_date) return false; const diff = new Date(s.end_date) - now; const days = Math.ceil(diff/(1000*60*60*24)); return days >= 0 && days <= 90; }).length || 0)}
+                          {(customer.assets?.filter(a => { if (!a.expiry_date) return false; const diff = new Date(a.expiry_date) - now; const days = Math.ceil(diff / (1000 * 60 * 60 * 24)); return days >= 0 && days <= 90; }).length || 0) + (customer.support?.filter(s => { if (!s.end_date) return false; const diff = new Date(s.end_date) - now; const days = Math.ceil(diff / (1000 * 60 * 60 * 24)); return days >= 0 && days <= 90; }).length || 0)}
                         </p>
                         <p className="text-[10px] text-slate-455 font-semibold uppercase">Due 90 Days</p>
                       </div>
@@ -781,7 +889,7 @@ export default function CustomerDetailDashboard() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-                           {customer.opportunities?.map((opp) => (
+                          {customer.opportunities?.map((opp) => (
                             <tr key={opp.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 text-slate-750 dark:text-slate-255 align-top">
                               <td className="px-4 py-3 font-semibold text-indigo-600 dark:text-indigo-400">
                                 <Link to={`/sales/${opp.id}`} className="hover:underline">
@@ -877,7 +985,7 @@ export default function CustomerDetailDashboard() {
 
               {/* Lower Section: Utilization & Recent Activities */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                
+
                 {/* Employee Utilization Table */}
                 <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm flex flex-col h-72">
                   <div className="pb-3 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-2">
@@ -958,7 +1066,7 @@ export default function CustomerDetailDashboard() {
                   <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
                     Organization Info
                   </h2>
-                  <button 
+                  <button
                     onClick={() => {
                       if (isEditingBasic) {
                         setIsEditingBasic(false);
@@ -976,36 +1084,34 @@ export default function CustomerDetailDashboard() {
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                     <div>
                       <label className="block text-xs font-bold uppercase text-slate-450 dark:text-zinc-550 mb-1.5">Customer Name</label>
-                      <input 
+                      <input
                         required
                         type="text"
                         readOnly={!isEditingBasic}
-                        className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${
-                          isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
-                        }`}
+                        className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
+                          }`}
                         value={basicForm.name}
-                        onChange={e => setBasicForm({...basicForm, name: e.target.value})}
+                        onChange={e => setBasicForm({ ...basicForm, name: e.target.value })}
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-bold uppercase text-slate-450 dark:text-zinc-550 mb-1.5">Industry Type</label>
-                      <input 
+                      <input
                         type="text"
                         readOnly={!isEditingBasic}
-                        className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${
-                          isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
-                        }`}
+                        className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
+                          }`}
                         value={basicForm.industry}
-                        onChange={e => setBasicForm({...basicForm, industry: e.target.value})}
+                        onChange={e => setBasicForm({ ...basicForm, industry: e.target.value })}
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-bold uppercase text-slate-450 dark:text-zinc-550 mb-1.5">Customer Type</label>
                       {isEditingBasic ? (
-                        <select 
+                        <select
                           className="w-full px-3 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                           value={basicForm.customer_type}
-                          onChange={e => setBasicForm({...basicForm, customer_type: e.target.value})}
+                          onChange={e => setBasicForm({ ...basicForm, customer_type: e.target.value })}
                         >
                           <option value="Enterprise">Enterprise</option>
                           <option value="SME">SME</option>
@@ -1013,8 +1119,8 @@ export default function CustomerDetailDashboard() {
                           <option value="Government">Government</option>
                         </select>
                       ) : (
-                        <input 
-                          type="text" 
+                        <input
+                          type="text"
                           readOnly
                           className="w-full px-3 py-2 rounded-lg border border-transparent bg-slate-50 dark:bg-zinc-950/20 text-sm cursor-not-allowed"
                           value={basicForm.customer_type}
@@ -1023,51 +1129,47 @@ export default function CustomerDetailDashboard() {
                     </div>
                     <div>
                       <label className="block text-xs font-bold uppercase text-slate-450 dark:text-zinc-550 mb-1.5">HQ Location</label>
-                      <input 
+                      <input
                         type="text"
                         readOnly={!isEditingBasic}
-                        className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${
-                          isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
-                        }`}
+                        className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
+                          }`}
                         value={basicForm.hq_location}
-                        onChange={e => setBasicForm({...basicForm, hq_location: e.target.value})}
+                        onChange={e => setBasicForm({ ...basicForm, hq_location: e.target.value })}
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-bold uppercase text-slate-450 dark:text-zinc-550 mb-1.5">Website</label>
-                      <input 
+                      <input
                         type="text"
                         readOnly={!isEditingBasic}
-                        className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${
-                          isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
-                        }`}
+                        className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
+                          }`}
                         value={basicForm.website}
-                        onChange={e => setBasicForm({...basicForm, website: e.target.value})}
+                        onChange={e => setBasicForm({ ...basicForm, website: e.target.value })}
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-xs font-bold uppercase text-slate-450 dark:text-zinc-550 mb-1.5">Users</label>
-                        <input 
+                        <input
                           type="number"
                           readOnly={!isEditingBasic}
-                          className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${
-                            isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
-                          }`}
+                          className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
+                            }`}
                           value={basicForm.num_users}
-                          onChange={e => setBasicForm({...basicForm, num_users: parseInt(e.target.value) || 0})}
+                          onChange={e => setBasicForm({ ...basicForm, num_users: parseInt(e.target.value) || 0 })}
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-bold uppercase text-slate-450 dark:text-zinc-550 mb-1.5">Sites</label>
-                        <input 
+                        <input
                           type="number"
                           readOnly={!isEditingBasic}
-                          className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${
-                            isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
-                          }`}
+                          className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
+                            }`}
                           value={basicForm.num_sites}
-                          onChange={e => setBasicForm({...basicForm, num_sites: parseInt(e.target.value) || 0})}
+                          onChange={e => setBasicForm({ ...basicForm, num_sites: parseInt(e.target.value) || 0 })}
                         />
                       </div>
                     </div>
@@ -1075,14 +1177,13 @@ export default function CustomerDetailDashboard() {
 
                   <div>
                     <label className="block text-xs font-bold uppercase text-slate-450 dark:text-zinc-550 mb-1.5">Business Notes</label>
-                    <textarea 
+                    <textarea
                       rows={3}
                       readOnly={!isEditingBasic}
-                      className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none ${
-                        isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
-                      }`}
+                      className={`w-full px-3 py-2 rounded-lg border text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none ${isEditingBasic ? 'bg-white dark:bg-zinc-900 border-slate-250 dark:border-zinc-750' : 'bg-slate-50 dark:bg-zinc-950/20 border-transparent cursor-not-allowed'
+                        }`}
                       value={basicForm.business_notes}
-                      onChange={e => setBasicForm({...basicForm, business_notes: e.target.value})}
+                      onChange={e => setBasicForm({ ...basicForm, business_notes: e.target.value })}
                     />
                   </div>
 
@@ -1102,7 +1203,7 @@ export default function CustomerDetailDashboard() {
                   <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
                     Office Locations
                   </h2>
-                  <button 
+                  <button
                     onClick={() => {
                       setLocForm({ location_name: "", address: "", city: "", country: "", contact_person: "" });
                       setEditingLoc(null);
@@ -1161,7 +1262,7 @@ export default function CustomerDetailDashboard() {
           {/* Employee Details Tab (Screen 4) */}
           {activeTab === "employees" && (
             <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-6">
-              
+
               {/* Header Controls */}
               <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
@@ -1170,15 +1271,15 @@ export default function CustomerDetailDashboard() {
                 <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
                   <div className="relative flex-1 md:flex-initial">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    <input 
-                      type="text" 
-                      placeholder="Search contacts..." 
+                    <input
+                      type="text"
+                      placeholder="Search contacts..."
                       className="w-full pl-9 pr-4 py-2 border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-xs rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
                       value={searchContact}
                       onChange={e => setSearchContact(e.target.value)}
                     />
                   </div>
-                  <button 
+                  <button
                     onClick={() => {
                       setContactForm({ contact_name: "", designation: "", department: "IT", email: "", phone: "", is_primary: false });
                       setEditingContact(null);
@@ -1197,11 +1298,10 @@ export default function CustomerDetailDashboard() {
                   <button
                     key={dept}
                     onClick={() => setDeptFilter(dept)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                      deptFilter === dept 
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' 
-                        : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-200 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:border-zinc-850'
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${deptFilter === dept
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                      : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-200 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:border-zinc-850'
+                      }`}
                   >
                     {dept}
                   </button>
@@ -1270,9 +1370,9 @@ export default function CustomerDetailDashboard() {
                 <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
                   Technologies Overview
                 </h2>
-                <button 
+                <button
                   onClick={() => {
-                    setTechForm({ technology: "Firewall", product: "", licenses: "" });
+                    setTechForm({ technology: "Firewall", product: "", licenses: "", oem: "" });
                     setCustomCategoryInput("");
                     setEditingTech(null);
                     setShowTechModal(true);
@@ -1287,6 +1387,7 @@ export default function CustomerDetailDashboard() {
                 <table className="w-full text-left text-sm border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
+                      <th className="p-3">OEM</th>
                       <th className="p-3">Technology</th>
                       <th className="p-3">Product Model</th>
                       <th className="p-3">Licenses Detail</th>
@@ -1296,6 +1397,7 @@ export default function CustomerDetailDashboard() {
                   <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
                     {customer.technologies?.map((tech) => (
                       <tr key={tech.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 group">
+                        <td className="p-3 font-semibold text-slate-900 dark:text-white">{tech.oem || "—"}</td>
                         <td className="p-3 font-semibold text-slate-900 dark:text-white">{tech.technology}</td>
                         <td className="p-3 font-medium text-slate-700 dark:text-slate-300">{tech.product}</td>
                         <td className="p-3 text-slate-500">{tech.licenses || "—"}</td>
@@ -1313,7 +1415,78 @@ export default function CustomerDetailDashboard() {
                     ))}
                     {(!customer.technologies || customer.technologies.length === 0) && (
                       <tr>
-                        <td colSpan="5" className="p-4 text-center text-slate-400 italic">No technologies listed</td>
+                        <td colSpan="6" className="p-4 text-center text-slate-400 italic">No technologies listed</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* OEM Information Table */}
+          {activeTab === "technology" && (
+            <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-4">
+              <div className="flex justify-between items-center">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
+                  OEM Information
+                </h2>
+                <button
+                  onClick={() => {
+                    setEditingOemContact(null);
+                    setOemContactForm({ oem: "", name: "", phone: "", email: "", relation: "", remarks: "" });
+                    setShowOemContactModal(true);
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-650 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add OEM Contact
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
+                      <th className="p-3">OEM</th>
+                      <th className="p-3">Name</th>
+                      <th className="p-3">Phone</th>
+                      <th className="p-3">Email</th>
+                      <th className="p-3">Relation</th>
+                      <th className="p-3">Remarks</th>
+                      <th className="p-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+                    {customer.oemContacts?.map((oc) => (
+                      <tr key={oc.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 group">
+                        <td className="p-3 font-semibold text-slate-900 dark:text-white">{oc.oem}</td>
+                        <td className="p-3 text-slate-700 dark:text-slate-300">{oc.name || "—"}</td>
+                        <td className="p-3 text-slate-600 dark:text-slate-400 font-mono text-xs">{oc.phone || "—"}</td>
+                        <td className="p-3 text-indigo-600 dark:text-indigo-400 text-xs">{oc.email || "—"}</td>
+                        <td className="p-3 text-slate-600 dark:text-slate-400">{oc.relation || "—"}</td>
+                        <td className="p-3 text-slate-500 max-w-[180px] truncate" title={oc.remarks}>{oc.remarks || "—"}</td>
+                        <td className="p-3 text-right">
+                          <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button
+                              onClick={() => {
+                                setEditingOemContact(oc);
+                                setOemContactForm({ oem: oc.oem, name: oc.name || "", phone: oc.phone || "", email: oc.email || "", relation: oc.relation || "", remarks: oc.remarks || "" });
+                                setShowOemContactModal(true);
+                              }}
+                              className="text-slate-500 hover:text-indigo-600"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                            <button onClick={() => handleDeleteOemContact(oc.id)} className="text-slate-500 hover:text-red-600">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                    {(!customer.oemContacts || customer.oemContacts.length === 0) && (
+                      <tr>
+                        <td colSpan="7" className="p-4 text-center text-slate-400 italic">No OEM contacts listed</td>
                       </tr>
                     )}
                   </tbody>
@@ -1325,16 +1498,16 @@ export default function CustomerDetailDashboard() {
           {/* Assets & Renewals Tab (Screen 6) */}
           {activeTab === "assets" && (
             <div className="space-y-6">
-              
+
               {/* Renewal Alerts Widgets */}
               <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Renewal Alerts</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                   {[
                     { label: "Expired", count: (customer.assets?.filter(a => isExpired(a.expiry_date)).length || 0) + (customer.support?.filter(s => s.status === 'Expired' || isExpired(s.end_date)).length || 0), color: "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/30" },
-                    { label: "30 Days Remaining", count: (customer.assets?.filter(a => { if(!a.expiry_date) return false; const diff = new Date(a.expiry_date) - now; const days = Math.ceil(diff/(1000*60*60*24)); return days >= 0 && days <= 30; }).length || 0) + (customer.support?.filter(s => { if(!s.end_date) return false; const diff = new Date(s.end_date) - now; const days = Math.ceil(diff/(1000*60*60*24)); return days >= 0 && days <= 30; }).length || 0), color: "bg-amber-50 text-amber-755 border-amber-255 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/30" },
-                    { label: "60 Days Remaining", count: (customer.assets?.filter(a => { if(!a.expiry_date) return false; const diff = new Date(a.expiry_date) - now; const days = Math.ceil(diff/(1000*60*60*24)); return days > 30 && days <= 60; }).length || 0) + (customer.support?.filter(s => { if(!s.end_date) return false; const diff = new Date(s.end_date) - now; const days = Math.ceil(diff/(1000*60*60*24)); return days > 30 && days <= 60; }).length || 0), color: "bg-yellow-50 text-yellow-755 border-yellow-255 dark:bg-yellow-950/10 dark:text-yellow-400 dark:border-yellow-900/30" },
-                    { label: "90 Days Remaining", count: (customer.assets?.filter(a => { if(!a.expiry_date) return false; const diff = new Date(a.expiry_date) - now; const days = Math.ceil(diff/(1000*60*60*24)); return days > 60 && days <= 90; }).length || 0) + (customer.support?.filter(s => { if(!s.end_date) return false; const diff = new Date(s.end_date) - now; const days = Math.ceil(diff/(1000*60*60*24)); return days > 60 && days <= 90; }).length || 0), color: "bg-indigo-50 text-indigo-755 border-indigo-255 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30" }
+                    { label: "30 Days Remaining", count: (customer.assets?.filter(a => { if (!a.expiry_date) return false; const diff = new Date(a.expiry_date) - now; const days = Math.ceil(diff / (1000 * 60 * 60 * 24)); return days >= 0 && days <= 30; }).length || 0) + (customer.support?.filter(s => { if (!s.end_date) return false; const diff = new Date(s.end_date) - now; const days = Math.ceil(diff / (1000 * 60 * 60 * 24)); return days >= 0 && days <= 30; }).length || 0), color: "bg-amber-50 text-amber-755 border-amber-255 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/30" },
+                    { label: "60 Days Remaining", count: (customer.assets?.filter(a => { if (!a.expiry_date) return false; const diff = new Date(a.expiry_date) - now; const days = Math.ceil(diff / (1000 * 60 * 60 * 24)); return days > 30 && days <= 60; }).length || 0) + (customer.support?.filter(s => { if (!s.end_date) return false; const diff = new Date(s.end_date) - now; const days = Math.ceil(diff / (1000 * 60 * 60 * 24)); return days > 30 && days <= 60; }).length || 0), color: "bg-yellow-50 text-yellow-755 border-yellow-255 dark:bg-yellow-950/10 dark:text-yellow-400 dark:border-yellow-900/30" },
+                    { label: "90 Days Remaining", count: (customer.assets?.filter(a => { if (!a.expiry_date) return false; const diff = new Date(a.expiry_date) - now; const days = Math.ceil(diff / (1000 * 60 * 60 * 24)); return days > 60 && days <= 90; }).length || 0) + (customer.support?.filter(s => { if (!s.end_date) return false; const diff = new Date(s.end_date) - now; const days = Math.ceil(diff / (1000 * 60 * 60 * 24)); return days > 60 && days <= 90; }).length || 0), color: "bg-indigo-50 text-indigo-755 border-indigo-255 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30" }
                   ].map((alert, idx) => (
                     <div key={idx} className={`p-4 rounded-xl border flex items-center justify-between font-bold ${alert.color}`}>
                       <span className="text-xs uppercase tracking-wide flex items-center gap-1.5">
@@ -1353,14 +1526,10 @@ export default function CustomerDetailDashboard() {
                     Hardware Assets
                   </h2>
                   <button
-                    onClick={() => {
-                      setSelectedAssetIds(customer.assets?.map(a => a.id) || []);
-                      fetchAvailableAssets();
-                      setShowLinkAssetModal(true);
-                    }}
+                    onClick={() => handleOpenAssetModal('hardware')}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-650 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30 cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Link Asset
+                    <Plus className="w-3.5 h-3.5" /> Add Asset
                   </button>
                 </div>
 
@@ -1371,22 +1540,21 @@ export default function CustomerDetailDashboard() {
                         <th className="p-3">OEM</th>
                         <th className="p-3">Product</th>
                         <th className="p-3">Serial Number</th>
-                        <th className="p-3">Licenses</th>
                         <th className="p-3">Start Date</th>
                         <th className="p-3">End Date</th>
                         <th className="p-3">Status</th>
+                        <th className="p-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
                       {customer.assets?.filter(a => !a.license_no).map((asset) => (
-                        <tr key={asset.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20">
+                        <tr key={asset.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 group">
                           <td className="p-3 font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                             <Shield className="w-4 h-4 text-indigo-500" />
                             {asset.asset_type}
                           </td>
                           <td className="p-3 font-medium text-slate-700 dark:text-slate-300">{asset.model_no || "—"}</td>
                           <td className="p-3 font-mono text-xs text-slate-500">{asset.serial_no || "—"}</td>
-                          <td className="p-3 font-mono text-xs text-slate-500">{asset.license_no || "—"}</td>
                           <td className="p-3 font-mono text-xs text-slate-500">
                             {asset.given_date ? new Date(asset.given_date).toLocaleDateString() : "—"}
                           </td>
@@ -1394,21 +1562,30 @@ export default function CustomerDetailDashboard() {
                             {asset.expiry_date ? new Date(asset.expiry_date).toLocaleDateString() : "—"}
                           </td>
                           <td className="p-3">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                              isExpired(asset.expiry_date) 
-                                ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400' 
-                                : expiringWithin30Days(asset.expiry_date)
-                                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
-                                  : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-455'
-                            }`}>
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${isExpired(asset.expiry_date)
+                              ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400'
+                              : expiringWithin30Days(asset.expiry_date)
+                                ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
+                                : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-455'
+                              }`}>
                               {isExpired(asset.expiry_date) ? "Expired" : "Active"}
                             </span>
+                          </td>
+                          <td className="p-3 text-right">
+                            <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <button onClick={() => handleOpenAssetModal('hardware', asset)} className="text-slate-500 hover:text-indigo-650">
+                                <Edit className="w-4 h-4" />
+                              </button>
+                              <button onClick={() => handleDeleteAsset(asset.id)} className="text-slate-500 hover:text-red-600">
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
                       {(!customer.assets || customer.assets.filter(a => !a.license_no).length === 0) && (
                         <tr>
-                          <td colSpan="7" className="p-4 text-center text-slate-400 italic">No linked hardware inventory items found</td>
+                          <td colSpan="7" className="p-4 text-center text-slate-400 italic">No hardware assets registered</td>
                         </tr>
                       )}
                     </tbody>
@@ -1423,14 +1600,10 @@ export default function CustomerDetailDashboard() {
                     Licenses
                   </h2>
                   <button
-                    onClick={() => {
-                      setSelectedAssetIds(customer.assets?.map(a => a.id) || []);
-                      fetchAvailableAssets();
-                      setShowLinkLicenseModal(true);
-                    }}
+                    onClick={() => handleOpenAssetModal('license')}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-650 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30 cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Link License
+                    <Plus className="w-3.5 h-3.5" /> Add License
                   </button>
                 </div>
 
@@ -1443,11 +1616,12 @@ export default function CustomerDetailDashboard() {
                         <th className="p-3">Start Date</th>
                         <th className="p-3">End Date</th>
                         <th className="p-3">Status</th>
+                        <th className="p-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
                       {customer.assets?.filter(a => a.license_no).map((asset) => (
-                        <tr key={asset.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20">
+                        <tr key={asset.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 group">
                           <td className="p-3 font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                             <ShieldCheck className="w-4 h-4 text-emerald-500" />
                             {asset.model_no || asset.asset_type}
@@ -1460,21 +1634,30 @@ export default function CustomerDetailDashboard() {
                             {asset.expiry_date ? new Date(asset.expiry_date).toLocaleDateString() : "—"}
                           </td>
                           <td className="p-3">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                              isExpired(asset.expiry_date) 
-                                ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400' 
-                                : expiringWithin30Days(asset.expiry_date)
-                                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
-                                  : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-455'
-                            }`}>
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${isExpired(asset.expiry_date)
+                              ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400'
+                              : expiringWithin30Days(asset.expiry_date)
+                                ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
+                                : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-455'
+                              }`}>
                               {isExpired(asset.expiry_date) ? "Expired" : "Active"}
                             </span>
+                          </td>
+                          <td className="p-3 text-right">
+                            <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <button onClick={() => handleOpenAssetModal('license', asset)} className="text-slate-500 hover:text-indigo-650">
+                                <Edit className="w-4 h-4" />
+                              </button>
+                              <button onClick={() => handleDeleteAsset(asset.id)} className="text-slate-500 hover:text-red-600">
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
                       {(!customer.assets || customer.assets.filter(a => a.license_no).length === 0) && (
                         <tr>
-                          <td colSpan="5" className="p-4 text-center text-slate-400 italic">No software licenses linked</td>
+                          <td colSpan="6" className="p-4 text-center text-slate-400 italic">No software licenses registered</td>
                         </tr>
                       )}
                     </tbody>
@@ -1488,7 +1671,7 @@ export default function CustomerDetailDashboard() {
                   <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
                     Support Purchased
                   </h2>
-                  <button 
+                  <button
                     onClick={() => {
                       setContractForm({ support_type: "Premium", coverage: "24x7", start_date: "", end_date: "", status: "Active" });
                       setEditingContract(null);
@@ -1520,13 +1703,12 @@ export default function CustomerDetailDashboard() {
                           <td className="p-3 text-slate-500 font-mono text-xs">{c.start_date ? new Date(c.start_date).toLocaleDateString() : "—"}</td>
                           <td className="p-3 text-slate-500 font-mono text-xs">{c.end_date ? new Date(c.end_date).toLocaleDateString() : "—"}</td>
                           <td className="p-3">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                              isExpired(c.end_date) || c.status === 'Expired'
-                                ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400' 
-                                : expiringWithin30Days(c.end_date)
-                                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
-                                  : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-450'
-                            }`}>
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${isExpired(c.end_date) || c.status === 'Expired'
+                              ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400'
+                              : expiringWithin30Days(c.end_date)
+                                ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
+                                : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-450'
+                              }`}>
                               {isExpired(c.end_date) ? "Expired" : c.status}
                             </span>
                           </td>
@@ -1567,11 +1749,10 @@ export default function CustomerDetailDashboard() {
                   <button
                     key={subTab.id}
                     onClick={() => setNotesSubTab(subTab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                      notesSubTab === subTab.id 
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' 
-                        : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-200 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:border-zinc-850'
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${notesSubTab === subTab.id
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                      : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-200 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:border-zinc-850'
+                      }`}
                   >
                     {subTab.label}
                   </button>
@@ -1585,7 +1766,7 @@ export default function CustomerDetailDashboard() {
                     <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                       Minutes of Meetings (MOM)
                     </h2>
-                    <button 
+                    <button
                       onClick={() => setShowMomModal(true)}
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold"
                     >
@@ -1599,7 +1780,7 @@ export default function CustomerDetailDashboard() {
                         <button onClick={() => handleDeleteMom(mom.id)} className="absolute top-4 right-4 text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity">
                           <Trash2 className="w-4 h-4" />
                         </button>
-                        
+
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-zinc-850 pb-2">
                           <div>
                             <h3 className="font-bold text-slate-900 dark:text-white">{mom.meeting_title}</h3>
@@ -1634,9 +1815,8 @@ export default function CustomerDetailDashboard() {
                                       <td className="p-2">{item.task}</td>
                                       <td className="p-2 font-mono">{item.due_date ? new Date(item.due_date).toLocaleDateString() : "—"}</td>
                                       <td className="p-2">
-                                        <span className={`px-1.5 py-0.2 rounded font-bold text-[9px] uppercase ${
-                                          item.status === 'Completed' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-450' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
-                                        }`}>
+                                        <span className={`px-1.5 py-0.2 rounded font-bold text-[9px] uppercase ${item.status === 'Completed' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-450' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
+                                          }`}>
                                           {item.status}
                                         </span>
                                       </td>
@@ -1681,21 +1861,20 @@ export default function CustomerDetailDashboard() {
                             <td className="p-3">{item.task}</td>
                             <td className="p-3 font-mono text-xs">{item.due_date ? new Date(item.due_date).toLocaleDateString() : "—"}</td>
                             <td className="p-3">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                                item.status === "Completed" 
-                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-450' 
-                                  : 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
-                              }`}>
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${item.status === "Completed"
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-450'
+                                : 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
+                                }`}>
                                 {item.status}
                               </span>
                             </td>
                             <td className="p-3 text-right">
-                              <button 
+                              <button
                                 onClick={async () => {
                                   const nextStatus = item.status === "Completed" ? "Pending" : "Completed";
                                   const res = await fetch(`${API_URL}/api/customers/${id}/action-items/${item.id}`, {
                                     method: "PUT",
-                                    headers: { 
+                                    headers: {
                                       "Content-Type": "application/json",
                                       Authorization: `Bearer ${localStorage.getItem("token")}`
                                     },
@@ -1755,7 +1934,7 @@ export default function CustomerDetailDashboard() {
           {/* Timeline Tab (Screen 8) */}
           {activeTab === "timeline" && (
             <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-6">
-              
+
               {/* Header Controls */}
               <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
@@ -1764,15 +1943,15 @@ export default function CustomerDetailDashboard() {
                 <div className="flex flex-wrap items-center gap-3 w-full md:w-auto font-bold">
                   <div className="relative flex-1 md:flex-initial">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    <input 
-                      type="text" 
-                      placeholder="Search activity..." 
+                    <input
+                      type="text"
+                      placeholder="Search activity..."
                       className="w-full pl-9 pr-4 py-2 border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-xs rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
                       value={searchTimeline}
                       onChange={e => setSearchTimeline(e.target.value)}
                     />
                   </div>
-                  <button 
+                  <button
                     onClick={() => {
                       setTimelineForm({
                         date: new Date().toISOString().split("T")[0],
@@ -1810,12 +1989,11 @@ export default function CustomerDetailDashboard() {
                         <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 group">
                           <td className="p-3 font-mono text-xs text-slate-500">{new Date(log.date).toLocaleDateString()}</td>
                           <td className="p-3">
-                            <span className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded ${
-                              log.type === 'Meeting' ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400' :
+                            <span className={`px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded ${log.type === 'Meeting' ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400' :
                               log.type === 'Escalation' ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400' :
-                              log.type === 'Implementation' ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/20 dark:text-purple-400' :
-                              'bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-350'
-                            }`}>
+                                log.type === 'Implementation' ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/20 dark:text-purple-400' :
+                                  'bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-350'
+                              }`}>
                               {log.type}
                             </span>
                           </td>
@@ -1856,25 +2034,25 @@ export default function CustomerDetailDashboard() {
             <form onSubmit={handleSaveLocation} className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Location Name *</label>
-                <input required type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. Branch Office" value={locForm.location_name} onChange={e => setLocForm({...locForm, location_name: e.target.value})} />
+                <input required type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. Branch Office" value={locForm.location_name} onChange={e => setLocForm({ ...locForm, location_name: e.target.value })} />
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Address</label>
-                <textarea rows={2} className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900 resize-none" value={locForm.address} onChange={e => setLocForm({...locForm, address: e.target.value})} />
+                <textarea rows={2} className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900 resize-none" value={locForm.address} onChange={e => setLocForm({ ...locForm, address: e.target.value })} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">City</label>
-                  <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={locForm.city} onChange={e => setLocForm({...locForm, city: e.target.value})} />
+                  <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={locForm.city} onChange={e => setLocForm({ ...locForm, city: e.target.value })} />
                 </div>
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Country</label>
-                  <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={locForm.country} onChange={e => setLocForm({...locForm, country: e.target.value})} />
+                  <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={locForm.country} onChange={e => setLocForm({ ...locForm, country: e.target.value })} />
                 </div>
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Contact Person</label>
-                <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={locForm.contact_person} onChange={e => setLocForm({...locForm, contact_person: e.target.value})} />
+                <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={locForm.contact_person} onChange={e => setLocForm({ ...locForm, contact_person: e.target.value })} />
               </div>
               <div className="flex justify-end gap-3 pt-3">
                 <button type="button" onClick={() => setShowLocModal(false)} className="px-4 py-2 border border-slate-250 dark:border-zinc-750 hover:bg-slate-100 dark:hover:bg-zinc-805 text-slate-600 dark:text-zinc-300 rounded-lg text-xs font-bold transition-colors">Cancel</button>
@@ -1898,15 +2076,15 @@ export default function CustomerDetailDashboard() {
             <form onSubmit={handleSaveContact} className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Full Name *</label>
-                <input required type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="John Doe" value={contactForm.contact_name} onChange={e => setContactForm({...contactForm, contact_name: e.target.value})} />
+                <input required type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="John Doe" value={contactForm.contact_name} onChange={e => setContactForm({ ...contactForm, contact_name: e.target.value })} />
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Designation</label>
-                <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. IT Manager" value={contactForm.designation} onChange={e => setContactForm({...contactForm, designation: e.target.value})} />
+                <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. IT Manager" value={contactForm.designation} onChange={e => setContactForm({ ...contactForm, designation: e.target.value })} />
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Department</label>
-                <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={contactForm.department} onChange={e => setContactForm({...contactForm, department: e.target.value})}>
+                <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={contactForm.department} onChange={e => setContactForm({ ...contactForm, department: e.target.value })}>
                   <option value="IT">IT</option>
                   <option value="Management">Management</option>
                   <option value="Finance">Finance</option>
@@ -1917,15 +2095,15 @@ export default function CustomerDetailDashboard() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Email</label>
-                  <input type="email" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="user@company.com" value={contactForm.email} onChange={e => setContactForm({...contactForm, email: e.target.value})} />
+                  <input type="email" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="user@company.com" value={contactForm.email} onChange={e => setContactForm({ ...contactForm, email: e.target.value })} />
                 </div>
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Mobile</label>
-                  <input type="tel" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="10-digit number" value={contactForm.phone} onChange={e => setContactForm({...contactForm, phone: e.target.value})} />
+                  <input type="tel" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="10-digit number" value={contactForm.phone} onChange={e => setContactForm({ ...contactForm, phone: e.target.value })} />
                 </div>
               </div>
               <div className="flex items-center gap-2 pt-2">
-                <input type="checkbox" className="text-indigo-600 rounded border-slate-350 focus:ring-0 cursor-pointer" id="is_primary" checked={contactForm.is_primary} onChange={e => setContactForm({...contactForm, is_primary: e.target.checked})} />
+                <input type="checkbox" className="text-indigo-600 rounded border-slate-350 focus:ring-0 cursor-pointer" id="is_primary" checked={contactForm.is_primary} onChange={e => setContactForm({ ...contactForm, is_primary: e.target.checked })} />
                 <label htmlFor="is_primary" className="text-xs font-bold uppercase text-slate-500 select-none cursor-pointer">Set as Primary Contact</label>
               </div>
               <div className="flex justify-end gap-3 pt-3">
@@ -1950,7 +2128,7 @@ export default function CustomerDetailDashboard() {
             <form onSubmit={handleSaveTech} className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Technology Category *</label>
-                <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={techForm.technology} onChange={e => setTechForm({...techForm, technology: e.target.value})}>
+                <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={techForm.technology} onChange={e => setTechForm({ ...techForm, technology: e.target.value })}>
                   <option value="">-- Select Category --</option>
                   {Array.from(new Set([
                     "Firewall", "SIEM", "XDR", "Cloud", "IAM", "Endpoint",
@@ -1958,8 +2136,8 @@ export default function CustomerDetailDashboard() {
                   ])).map(cat => (
                     <option key={cat} value={cat}>
                       {cat === "Cloud" ? "Cloud Infrastructure" :
-                       cat === "IAM" ? "IAM (Access Management)" :
-                       cat === "Endpoint" ? "Endpoint Security" : cat}
+                        cat === "IAM" ? "IAM (Access Management)" :
+                          cat === "Endpoint" ? "Endpoint Security" : cat}
                     </option>
                   ))}
                   <option value="Other">Add Custom Category...</option>
@@ -1973,15 +2151,65 @@ export default function CustomerDetailDashboard() {
               )}
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Product Model *</label>
-                <input required type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. QRadar / Cortex XDR" value={techForm.product} onChange={e => setTechForm({...techForm, product: e.target.value})} />
+                <input required type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. QRadar / Cortex XDR" value={techForm.product} onChange={e => setTechForm({ ...techForm, product: e.target.value })} />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">OEM</label>
+                <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. Palo Alto Networks, IBM" value={techForm.oem || ""} onChange={e => setTechForm({ ...techForm, oem: e.target.value })} />
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Licenses Detail</label>
-                <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. Threat + URL + WildFire" value={techForm.licenses} onChange={e => setTechForm({...techForm, licenses: e.target.value})} />
+                <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. Threat + URL + WildFire" value={techForm.licenses} onChange={e => setTechForm({ ...techForm, licenses: e.target.value })} />
               </div>
               <div className="flex justify-end gap-3 pt-3">
                 <button type="button" onClick={() => setShowTechModal(false)} className="px-4 py-2 border border-slate-250 dark:border-zinc-750 hover:bg-slate-100 dark:hover:bg-zinc-805 text-slate-600 dark:text-zinc-300 rounded-lg text-xs font-bold transition-colors">Cancel</button>
                 <button type="submit" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">{editingTech ? "Update" : "Save"}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* OEM Contact Modal */}
+      {showOemContactModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs">
+          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl w-full max-w-md shadow-xl overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between p-5 border-b border-slate-150 dark:border-zinc-800">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                {editingOemContact ? "Edit OEM Contact" : "Add OEM Contact"}
+              </h2>
+              <button onClick={() => setShowOemContactModal(false)} className="text-slate-400 hover:text-slate-600">✕</button>
+            </div>
+            <form onSubmit={handleSaveOemContact} className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">OEM *</label>
+                <input required type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={oemContactForm.oem} onChange={e => setOemContactForm({ ...oemContactForm, oem: e.target.value })} />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Contact Name</label>
+                <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={oemContactForm.name} onChange={e => setOemContactForm({ ...oemContactForm, name: e.target.value })} />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Phone</label>
+                  <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={oemContactForm.phone} onChange={e => setOemContactForm({ ...oemContactForm, phone: e.target.value })} />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Email</label>
+                  <input type="email" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={oemContactForm.email} onChange={e => setOemContactForm({ ...oemContactForm, email: e.target.value })} />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Relation </label>
+                <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={oemContactForm.relation} onChange={e => setOemContactForm({ ...oemContactForm, relation: e.target.value })} />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Remarks</label>
+                <textarea rows="2" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900 resize-none" value={oemContactForm.remarks} onChange={e => setOemContactForm({ ...oemContactForm, remarks: e.target.value })} />
+              </div>
+              <div className="flex justify-end gap-3 pt-3">
+                <button type="button" onClick={() => setShowOemContactModal(false)} className="px-4 py-2 border border-slate-250 dark:border-zinc-750 hover:bg-slate-100 dark:hover:bg-zinc-805 text-slate-600 dark:text-zinc-300 rounded-lg text-xs font-bold transition-colors">Cancel</button>
+                <button type="submit" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">{editingOemContact ? "Update" : "Save"}</button>
               </div>
             </form>
           </div>
@@ -2001,7 +2229,7 @@ export default function CustomerDetailDashboard() {
             <form onSubmit={handleSaveContract} className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Support Type *</label>
-                <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={contractForm.support_type} onChange={e => setContractForm({...contractForm, support_type: e.target.value})}>
+                <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={contractForm.support_type} onChange={e => setContractForm({ ...contractForm, support_type: e.target.value })}>
                   <option value="Premium">Premium</option>
                   <option value="Standard">Standard</option>
                   <option value="Basic">Basic</option>
@@ -2010,21 +2238,21 @@ export default function CustomerDetailDashboard() {
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Coverage *</label>
-                <input required type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. 24x7 / 8x5" value={contractForm.coverage} onChange={e => setContractForm({...contractForm, coverage: e.target.value})} />
+                <input required type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. 24x7 / 8x5" value={contractForm.coverage} onChange={e => setContractForm({ ...contractForm, coverage: e.target.value })} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Start Date</label>
-                  <input type="date" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={contractForm.start_date ? contractForm.start_date.split("T")[0] : ""} onChange={e => setContractForm({...contractForm, start_date: e.target.value})} />
+                  <input type="date" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={contractForm.start_date ? contractForm.start_date.split("T")[0] : ""} onChange={e => setContractForm({ ...contractForm, start_date: e.target.value })} />
                 </div>
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">End Date</label>
-                  <input type="date" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={contractForm.end_date ? contractForm.end_date.split("T")[0] : ""} onChange={e => setContractForm({...contractForm, end_date: e.target.value})} />
+                  <input type="date" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={contractForm.end_date ? contractForm.end_date.split("T")[0] : ""} onChange={e => setContractForm({ ...contractForm, end_date: e.target.value })} />
                 </div>
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Status</label>
-                <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={contractForm.status} onChange={e => setContractForm({...contractForm, status: e.target.value})}>
+                <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={contractForm.status} onChange={e => setContractForm({ ...contractForm, status: e.target.value })}>
                   <option value="Active">Active</option>
                   <option value="Expired">Expired</option>
                 </select>
@@ -2049,42 +2277,42 @@ export default function CustomerDetailDashboard() {
             <form onSubmit={handleSaveMom} className="p-5 space-y-4 overflow-y-auto flex-1">
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Meeting Title *</label>
-                <input required type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. Firewall Renewal Discussion" value={momForm.meeting_title} onChange={e => setMomForm({...momForm, meeting_title: e.target.value})} />
+                <input required type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. Firewall Renewal Discussion" value={momForm.meeting_title} onChange={e => setMomForm({ ...momForm, meeting_title: e.target.value })} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Date *</label>
-                  <input required type="date" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={momForm.meeting_date} onChange={e => setMomForm({...momForm, meeting_date: e.target.value})} />
+                  <input required type="date" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={momForm.meeting_date} onChange={e => setMomForm({ ...momForm, meeting_date: e.target.value })} />
                 </div>
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Participants</label>
-                  <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. Swiggy IT Team" value={momForm.participants} onChange={e => setMomForm({...momForm, participants: e.target.value})} />
+                  <input type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. Swiggy IT Team" value={momForm.participants} onChange={e => setMomForm({ ...momForm, participants: e.target.value })} />
                 </div>
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Discussion Summary *</label>
-                <textarea required rows={3} className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900 resize-none" placeholder="Details of the discussion..." value={momForm.discussion} onChange={e => setMomForm({...momForm, discussion: e.target.value})} />
+                <textarea required rows={3} className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900 resize-none" placeholder="Details of the discussion..." value={momForm.discussion} onChange={e => setMomForm({ ...momForm, discussion: e.target.value })} />
               </div>
 
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Internal Notes</label>
-                <textarea rows={2} className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900 resize-none" placeholder="Confidential/Internal observations..." value={momForm.internal_notes} onChange={e => setMomForm({...momForm, internal_notes: e.target.value})} />
+                <textarea rows={2} className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900 resize-none" placeholder="Confidential/Internal observations..." value={momForm.internal_notes} onChange={e => setMomForm({ ...momForm, internal_notes: e.target.value })} />
               </div>
 
               {/* Add Action Items in MOM */}
               <div className="border-t border-slate-150 dark:border-zinc-800 pt-4 space-y-2">
                 <p className="text-xs font-bold uppercase text-slate-500">MOM Action Items</p>
                 <div className="grid grid-cols-3 gap-2">
-                  <select className="px-2 py-1.5 border rounded-lg text-xs bg-white dark:bg-zinc-900" value={newActionItem.owner} onChange={e => setNewActionItem({...newActionItem, owner: e.target.value})}>
+                  <select className="px-2 py-1.5 border rounded-lg text-xs bg-white dark:bg-zinc-900" value={newActionItem.owner} onChange={e => setNewActionItem({ ...newActionItem, owner: e.target.value })}>
                     <option value="">Select Owner...</option>
                     {users.map(u => <option key={u.id} value={u.name}>{u.name}</option>)}
                   </select>
-                  <input type="text" placeholder="Task..." className="px-2 py-1.5 border rounded-lg text-xs bg-white dark:bg-zinc-900 col-span-2" value={newActionItem.task} onChange={e => setNewActionItem({...newActionItem, task: e.target.value})} />
+                  <input type="text" placeholder="Task..." className="px-2 py-1.5 border rounded-lg text-xs bg-white dark:bg-zinc-900 col-span-2" value={newActionItem.task} onChange={e => setNewActionItem({ ...newActionItem, task: e.target.value })} />
                 </div>
                 <div className="flex gap-2 justify-between items-center">
                   <div className="flex items-center gap-2 text-xs">
                     <span className="text-slate-450 uppercase font-semibold">Due:</span>
-                    <input type="date" className="px-2 py-1 border rounded-lg bg-white dark:bg-zinc-900 text-xs" value={newActionItem.due_date} onChange={e => setNewActionItem({...newActionItem, due_date: e.target.value})} />
+                    <input type="date" className="px-2 py-1 border rounded-lg bg-white dark:bg-zinc-900 text-xs" value={newActionItem.due_date} onChange={e => setNewActionItem({ ...newActionItem, due_date: e.target.value })} />
                   </div>
                   <button type="button" onClick={handleAddActionItem} className="px-3 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-650 border border-indigo-200 text-xs font-bold rounded-lg transition-all">Add Action Item</button>
                 </div>
@@ -2133,11 +2361,11 @@ export default function CustomerDetailDashboard() {
             <form onSubmit={handleSaveTimeline} className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Date *</label>
-                <input required type="date" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={timelineForm.date} onChange={e => setTimelineForm({...timelineForm, date: e.target.value})} />
+                <input required type="date" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={timelineForm.date} onChange={e => setTimelineForm({ ...timelineForm, date: e.target.value })} />
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Activity Type *</label>
-                <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={timelineForm.type} onChange={e => setTimelineForm({...timelineForm, type: e.target.value})}>
+                <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={timelineForm.type} onChange={e => setTimelineForm({ ...timelineForm, type: e.target.value })}>
                   <option value="Meeting">Meeting</option>
                   <option value="Project">Project</option>
                   <option value="Support">Support</option>
@@ -2149,15 +2377,15 @@ export default function CustomerDetailDashboard() {
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Activity Title *</label>
-                <input required type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. PA-3440 Deployment Started" value={timelineForm.activity} onChange={e => setTimelineForm({...timelineForm, activity: e.target.value})} />
+                <input required type="text" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="e.g. PA-3440 Deployment Started" value={timelineForm.activity} onChange={e => setTimelineForm({ ...timelineForm, activity: e.target.value })} />
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Description</label>
-                <textarea rows={2} className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900 resize-none" value={timelineForm.description} onChange={e => setTimelineForm({...timelineForm, description: e.target.value})} />
+                <textarea rows={2} className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900 resize-none" value={timelineForm.description} onChange={e => setTimelineForm({ ...timelineForm, description: e.target.value })} />
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Owner / Engineer</label>
-                <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={timelineForm.owner} onChange={e => setTimelineForm({...timelineForm, owner: e.target.value})}>
+                <select className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" value={timelineForm.owner} onChange={e => setTimelineForm({ ...timelineForm, owner: e.target.value })}>
                   <option value="">Select Owner...</option>
                   {users.map(u => <option key={u.id} value={u.name}>{u.name}</option>)}
                 </select>
@@ -2169,137 +2397,195 @@ export default function CustomerDetailDashboard() {
             </form>
           </div>
         </div>
-      )}
-      {/* 7. Link Asset Modal */}
-      {showLinkAssetModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs">
-          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl w-full max-w-md shadow-xl overflow-hidden flex flex-col max-h-[85vh]">
-            <div className="flex items-center justify-between p-5 border-b border-slate-150 dark:border-zinc-800">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Link Hardware Assets</h2>
-              <button onClick={() => setShowLinkAssetModal(false)} className="text-slate-400 hover:text-slate-600">✕</button>
+      )}      {/* 7. Add/Edit Client Asset Modal */}
+      {showAssetModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl w-full max-w-xl max-h-[90vh] overflow-y-auto shadow-xl">
+
+            {/* Modal Header */}
+            <div className="p-5 border-b border-slate-150 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50 sticky top-0 z-10 flex justify-between items-center">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                {editingAsset
+                  ? `Edit Client ${assetModalType === 'license' ? 'License' : 'Asset'}`
+                  : `Add Client ${assetModalType === 'license' ? 'License' : 'Asset'}`
+                }
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowAssetModal(false)}
+                className="text-slate-400 hover:text-slate-650 dark:hover:text-zinc-200 p-1 border border-transparent rounded-lg hover:bg-slate-150 dark:hover:bg-zinc-800 transition-colors"
+              >
+                ✕
+              </button>
             </div>
-            
-            <div className="p-5 flex-1 overflow-y-auto space-y-4">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Select from the available hardware assets below to associate them with <strong>{customer.name}</strong>.
-              </p>
-              
-              {loadingAssets ? (
-                <div className="flex items-center justify-center py-8">
-                  <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
-                </div>
+
+            {/* Modal Form */}
+            <form onSubmit={handleSaveAsset} className="p-6 space-y-5">
+
+              {assetModalType === 'hardware' ? (
+                <>
+                  {/* Hardware Fields */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Asset Type *</label>
+                      <select
+                        required
+                        value={assetForm.asset_type}
+                        onChange={(e) => setAssetForm({ ...assetForm, asset_type: e.target.value })}
+                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                      >
+                        <option value="">Select Type...</option>
+                        <option value="Server">Server</option>
+                        <option value="Firewall">Firewall</option>
+                        <option value="Switch">Switch</option>
+                        <option value="Router">Router</option>
+                        <option value="Laptop">Laptop</option>
+                        <option value="Desktop">Desktop</option>
+                        <option value="Storage">Storage</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Asset Name</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Primary Active Firewall"
+                        value={assetForm.asset_name}
+                        onChange={(e) => setAssetForm({ ...assetForm, asset_name: e.target.value })}
+                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Model / Product Model</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. FortiGate 100F"
+                        value={assetForm.model_no}
+                        onChange={(e) => setAssetForm({ ...assetForm, model_no: e.target.value })}
+                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Serial Number</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. FG100FTK21000124"
+                        value={assetForm.serial_no}
+                        onChange={(e) => setAssetForm({ ...assetForm, serial_no: e.target.value })}
+                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                      />
+                    </div>
+                  </div>
+                </>
               ) : (
-                <div className="space-y-2">
-                  {allAssets.filter(asset => !asset.license_no && (!asset.customer_id || asset.customer_id === customer.id)).length === 0 ? (
-                    <p className="text-xs text-slate-400 italic py-4 text-center">No available hardware assets found. Register them in Asset Management first.</p>
-                  ) : (
-                    allAssets.filter(asset => !asset.license_no && (!asset.customer_id || asset.customer_id === customer.id)).map(asset => {
-                      const isChecked = selectedAssetIds.includes(asset.id);
-                      return (
-                        <label key={asset.id} className={`flex items-start gap-3 p-2.5 rounded-lg border transition-all cursor-pointer select-none ${
-                          isChecked 
-                            ? 'border-indigo-250 bg-indigo-50/20 dark:border-indigo-900/30 dark:bg-indigo-950/10' 
-                            : 'border-slate-150 hover:bg-slate-100 dark:border-zinc-850 dark:hover:bg-zinc-800/40'
-                        }`}>
-                          <input
-                            type="checkbox"
-                            className="mt-0.5 text-indigo-650 rounded border-slate-350 focus:ring-0 cursor-pointer"
-                            checked={isChecked}
-                            onChange={() => {
-                              if (isChecked) {
-                                setSelectedAssetIds(prev => prev.filter(id => id !== asset.id));
-                              } else {
-                                setSelectedAssetIds(prev => [...prev, asset.id]);
-                              }
-                            }}
-                          />
-                          <div className="flex flex-col text-xs text-slate-700 dark:text-zinc-355">
-                            <span className="font-semibold text-slate-900 dark:text-white">
-                              {asset.asset_type} {asset.model_no && ` - ${asset.model_no}`}
-                            </span>
-                            {asset.serial_no && (
-                              <span className="text-slate-450 dark:text-zinc-500 font-mono mt-0.5">S/N: {asset.serial_no}</span>
-                            )}
-                          </div>
-                        </label>
-                      );
-                    })
-                  )}
-                </div>
+                <>
+                  {/* License Fields */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Product / Software Name *</label>
+                      <input
+                        required
+                        type="text"
+                        placeholder="e.g. Office 365 Enterprise"
+                        value={assetForm.model_no}
+                        onChange={(e) => setAssetForm({ ...assetForm, model_no: e.target.value, asset_type: 'Software License' })}
+                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">License Key / Description *</label>
+                      <input
+                        required
+                        type="text"
+                        placeholder="e.g. LIC-MS365-100-USER"
+                        value={assetForm.license_no}
+                        onChange={(e) => setAssetForm({ ...assetForm, license_no: e.target.value })}
+                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                      />
+                    </div>
+                  </div>
+                </>
               )}
-            </div>
 
-            <div className="flex justify-end gap-3 p-5 border-t border-slate-150 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50">
-              <button type="button" onClick={() => setShowLinkAssetModal(false)} className="px-4 py-2 border border-slate-250 dark:border-zinc-750 hover:bg-slate-100 dark:hover:bg-zinc-805 text-slate-600 dark:text-zinc-300 rounded-lg text-xs font-bold transition-colors cursor-pointer">Cancel</button>
-              <button type="button" onClick={handleSaveAssets} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer">Save Changes</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 8. Link License Modal */}
-      {showLinkLicenseModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs">
-          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl w-full max-w-md shadow-xl overflow-hidden flex flex-col max-h-[85vh]">
-            <div className="flex items-center justify-between p-5 border-b border-slate-150 dark:border-zinc-800">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Link Software Licenses</h2>
-              <button onClick={() => setShowLinkLicenseModal(false)} className="text-slate-400 hover:text-slate-600">✕</button>
-            </div>
-            
-            <div className="p-5 flex-1 overflow-y-auto space-y-4">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Select from the available software licenses below to associate them with <strong>{customer.name}</strong>.
-              </p>
-              
-              {loadingAssets ? (
-                <div className="flex items-center justify-center py-8">
-                  <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Deployment / Start Date</label>
+                  <input
+                    type="date"
+                    value={assetForm.given_date}
+                    onChange={(e) => setAssetForm({ ...assetForm, given_date: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
                 </div>
-              ) : (
-                <div className="space-y-2">
-                  {allAssets.filter(asset => asset.license_no && (!asset.customer_id || asset.customer_id === customer.id)).length === 0 ? (
-                    <p className="text-xs text-slate-400 italic py-4 text-center">No available software licenses found. Register them in Asset Management first.</p>
-                  ) : (
-                    allAssets.filter(asset => asset.license_no && (!asset.customer_id || asset.customer_id === customer.id)).map(asset => {
-                      const isChecked = selectedAssetIds.includes(asset.id);
-                      return (
-                        <label key={asset.id} className={`flex items-start gap-3 p-2.5 rounded-lg border transition-all cursor-pointer select-none ${
-                          isChecked 
-                            ? 'border-indigo-250 bg-indigo-50/20 dark:border-indigo-900/30 dark:bg-indigo-950/10' 
-                            : 'border-slate-150 hover:bg-slate-100 dark:border-zinc-850 dark:hover:bg-zinc-800/40'
-                        }`}>
-                          <input
-                            type="checkbox"
-                            className="mt-0.5 text-indigo-650 rounded border-slate-350 focus:ring-0 cursor-pointer"
-                            checked={isChecked}
-                            onChange={() => {
-                              if (isChecked) {
-                                setSelectedAssetIds(prev => prev.filter(id => id !== asset.id));
-                              } else {
-                                setSelectedAssetIds(prev => [...prev, asset.id]);
-                              }
-                            }}
-                          />
-                          <div className="flex flex-col text-xs text-slate-700 dark:text-zinc-355">
-                            <span className="font-semibold text-slate-900 dark:text-white">
-                              {asset.model_no || asset.asset_type}
-                            </span>
-                            {asset.license_no && (
-                              <span className="text-indigo-600 dark:text-indigo-400 font-mono mt-0.5">LIC: {asset.license_no}</span>
-                            )}
-                          </div>
-                        </label>
-                      );
-                    })
-                  )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Expiry / End Date</label>
+                  <input
+                    type="date"
+                    value={assetForm.expiry_date}
+                    onChange={(e) => setAssetForm({ ...assetForm, expiry_date: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
                 </div>
-              )}
-            </div>
+              </div>
 
-            <div className="flex justify-end gap-3 p-5 border-t border-slate-150 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/50">
-              <button type="button" onClick={() => setShowLinkLicenseModal(false)} className="px-4 py-2 border border-slate-250 dark:border-zinc-750 hover:bg-slate-100 dark:hover:bg-zinc-805 text-slate-600 dark:text-zinc-300 rounded-lg text-xs font-bold transition-colors cursor-pointer">Cancel</button>
-              <button type="button" onClick={handleSaveAssets} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer">Save Changes</button>
-            </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">OEM Account Number</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. ACC100938"
+                    value={assetForm.oem_account_number}
+                    onChange={(e) => setAssetForm({ ...assetForm, oem_account_number: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Status</label>
+                  <select
+                    value={assetForm.status}
+                    onChange={(e) => setAssetForm({ ...assetForm, status: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Expired">Expired</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Specifications & Notes</label>
+                <textarea
+                  rows="3"
+                  placeholder="e.g. 100 SSL VPN Licenses, Rack position B12"
+                  value={assetForm.specs}
+                  onChange={(e) => setAssetForm({ ...assetForm, specs: e.target.value })}
+                  className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white resize-none"
+                ></textarea>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-150 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setShowAssetModal(false)}
+                  className="px-4 py-2 border border-slate-250 dark:border-zinc-750 hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-300 rounded-lg text-sm font-semibold transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
+                >
+                  {editingAsset ? 'Update Asset' : 'Save Asset'}
+                </button>
+              </div>
+
+            </form>
           </div>
         </div>
       )}

@@ -2,11 +2,11 @@ import { db } from "../config/db.js";
 
 const updateStatusEnum = async () => {
   try {
-    console.log("Updating tickets table status ENUM to include 'Pending from Customer'...");
+    console.log("Updating tickets table status ENUM to include 'Pending with Palo Alto TAC'...");
     
     await db.query(`
       ALTER TABLE tickets 
-      MODIFY COLUMN status ENUM('Open', 'In Progress', 'Pending from Customer', 'Closed') 
+      MODIFY COLUMN status ENUM('Open', 'In Progress', 'Pending from Customer', 'Pending with Palo Alto TAC', 'Closed') 
       DEFAULT 'Open'
     `);
     

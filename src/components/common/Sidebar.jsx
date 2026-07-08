@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, TicketPlus, Shield, LogOut, Users, BookOpen, FileText, Briefcase, PieChart, UserPlus, ChevronLeft, ChevronRight, Sun, Moon, ClipboardCheck, UserCog, Pencil, Activity, CalendarDays, CalendarCheck } from 'lucide-react';
+import { LayoutDashboard, TicketPlus, Shield, LogOut, Users, BookOpen, FileText, Briefcase, PieChart, UserPlus, ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, ClipboardCheck, UserCog, Pencil, Activity, CalendarDays, CalendarCheck, Building2, FolderKanban, Plus } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { isSuperAdmin } from '../../utils/superAdmin';
 import { adminAPI } from '../../modules/attendance/api/admin';
@@ -7,6 +7,12 @@ import { adminAPI } from '../../modules/attendance/api/admin';
 export default function Sidebar({ userRole = 'engineer', currentPage, onNavigate, onLogout }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [pendingCounts, setPendingCounts] = useState({ leaves: 0, compOff: 0 });
+  // PM Projects section state
+  const [pmOpen, setPmOpen]           = useState(false);
+  const [pmWorkspaces, setPmWorkspaces] = useState([]);
+  const [pmProjects, setPmProjects]   = useState({});    // { wsId: [] }
+  const [wsOpen, setWsOpen]           = useState({});    // { wsId: bool }
+  const [pmLoading, setPmLoading]     = useState(false);
   const { theme, toggleTheme } = useTheme();
   const userEmail = localStorage.getItem("userEmail");
   const isSalesAllowed = isSuperAdmin(userEmail);
@@ -31,6 +37,40 @@ export default function Sidebar({ userRole = 'engineer', currentPage, onNavigate
     } catch (error) {
       console.error('Failed to fetch pending counts');
     }
+  };
+
+  // ── PM helper: fetch workspaces once ───────────────────────────────────
+  const loadPmWorkspaces = async () => {
+    if (pmWorkspaces.length > 0) return;
+    try {
+      setPmLoading(true);
+      const token = localStorage.getItem('token');
+      const res = await fetch('/api/pm/workspaces', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (Array.isArray(data)) setPmWorkspaces(data);
+    } catch (e) {}
+    finally { setPmLoading(false); }
+  };
+
+  const loadPmProjects = async (wsId) => {
+    if (pmProjects[wsId]) return;
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`/api/pm/workspaces/${wsId}/projects`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (Array.isArray(data)) setPmProjects(prev => ({ ...prev, [wsId]: data }));
+    } catch (e) {}
+  };
+
+  const toggleWs = (wsId) => {
+    const strId = String(wsId);
+    const next = !wsOpen[strId];
+    setWsOpen(prev => ({ ...prev, [strId]: next }));
+    if (next) loadPmProjects(wsId);
   };
 
   const menuItems = [
@@ -78,18 +118,18 @@ export default function Sidebar({ userRole = 'engineer', currentPage, onNavigate
       page: 'process-overview',
       roles: ['engineer', 'admin']
     },
+    { type: 'pm-projects', roles: ['engineer', 'admin', 'sales'] },
     {
-      icon: BookOpen,
-      label: 'References',
-      page: 'references',
-      roles: ['engineer', 'admin']
+      icon: Building2,
+      label: 'Customer Management',
+      page: 'admin/customers',
+      roles: ['admin']
     },
     {
       icon: Users,
       label: 'Team Management',
       roles: ['admin'],
       subItems: [
-        { label: 'Customer Management', page: 'admin/customers' },
         { label: 'Employee Management', page: 'admin/employees' },
         { label: 'Asset Management', page: 'admin/assets' },
         { label: 'Holiday Management', page: 'admin/holidays' },
@@ -116,6 +156,12 @@ export default function Sidebar({ userRole = 'engineer', currentPage, onNavigate
           { label: 'Comp Off', page: 'compoff/my' }
         ] : [])
       ]
+    },
+    {
+      icon: BookOpen,
+      label: 'References',
+      page: 'references',
+      roles: ['engineer', 'admin']
     }
   ];
 
@@ -192,25 +238,128 @@ export default function Sidebar({ userRole = 'engineer', currentPage, onNavigate
           const isActive = currentPage === item.page || isSubItemActive;
 
           return (
-            <div key={item.label}>
-              <button
-                onClick={() => {
-                  if (item.external) {
-                    window.location.href = item.url(userEmail);
-                  } else if (item.page) {
-                    onNavigate(item.page);
-                  }
-                }}
-                title={isCollapsed ? item.label : ""}
-                className={`w-full flex items-center ${isCollapsed ? 'justify-center px-2' : 'gap-3 px-4'
-                  } py-3 rounded-lg transition ${isActive
-                    ? 'bg-primary-600 text-white'
-                    : 'text-gray-300 hover:bg-gray-800 hover:text-white dark:hover:bg-servicenow-light'
-                  }`}
-              >
-                <Icon className="w-5 h-5 shrink-0" />
-                {!isCollapsed && <span className="font-medium whitespace-nowrap">{item.label}</span>}
-              </button>
+            <div key={item.label || 'pm-projects'}>
+
+              {/* ── Special: Projects accordion ─────────────────────────── */}
+              {item.type === 'pm-projects' ? (
+                <>
+                  {/* Header button */}
+                  <button
+                    id="sidebar-projects-toggle"
+                    onClick={() => {
+                      const next = !pmOpen;
+                      setPmOpen(next);
+                      if (next) loadPmWorkspaces();
+                    }}
+                    title={isCollapsed ? 'Projects' : ''}
+                    className={`w-full flex items-center ${
+                      isCollapsed ? 'justify-center px-2' : 'gap-3 px-4'
+                    } py-3 rounded-lg transition ${
+                      currentPage === 'pm'
+                        ? 'bg-primary-600 text-white'
+                        : 'text-gray-300 hover:bg-gray-800 hover:text-white dark:hover:bg-servicenow-light'
+                    }`}
+                  >
+                    <FolderKanban className="w-5 h-5 shrink-0" />
+                    {!isCollapsed && (
+                      <>
+                        <span className="font-medium flex-1 text-left">Projects</span>
+                        {pmOpen
+                          ? <ChevronDown className="w-4 h-4" />
+                          : <ChevronRight className="w-4 h-4" />
+                        }
+                      </>
+                    )}
+                  </button>
+
+                  {/* Expanded workspace/project tree */}
+                  {pmOpen && !isCollapsed && (
+                    <div className="mt-1 ml-4 space-y-1">
+                      {pmLoading && (
+                        <p className="text-xs text-gray-500 px-3 py-1 animate-pulse">Loading…</p>
+                      )}
+
+                      {pmWorkspaces.map(ws => {
+                        const strId = String(ws.id);
+                        const isWsOpen = !!wsOpen[strId];
+                        const wsProjList = pmProjects[strId] || [];
+                        return (
+                          <div key={ws.id}>
+                            <button
+                              onClick={() => toggleWs(ws.id)}
+                              className="flex items-center gap-2 w-full px-3 py-1.5 rounded-lg text-xs text-gray-300 hover:bg-gray-800 hover:text-white transition"
+                            >
+                              <span className="flex-1 text-left truncate font-semibold">{ws.name}</span>
+                              {isWsOpen
+                                ? <ChevronDown className="w-3 h-3 text-gray-500" />
+                                : <ChevronRight className="w-3 h-3 text-gray-500" />
+                              }
+                            </button>
+
+                            {isWsOpen && (
+                              <div className="ml-4 mt-0.5 space-y-0.5 border-l border-gray-700 pl-2">
+                                {wsProjList.map(proj => (
+                                  <button
+                                    key={proj.id}
+                                    id={`sidebar-proj-${proj.id}`}
+                                    onClick={() => { window.location.href = `/pm/${ws.id}/projects/${proj.id}/work-items`; }}
+                                    className="flex items-center gap-1.5 w-full px-2 py-1 rounded text-xs text-gray-400 hover:text-white hover:bg-gray-800 transition"
+                                  >
+                                    <span className="truncate">{proj.name}</span>
+                                    <span className="ml-auto text-[10px] text-gray-600 shrink-0">{proj.identifier}</span>
+                                  </button>
+                                ))}
+                                {wsProjList.length === 0 && (
+                                  <p className="text-[10px] text-gray-600 px-2 py-1">No projects yet</p>
+                                )}
+                                {userRole === 'admin' && (
+                                  <button
+                                    onClick={() => { window.location.href = `/pm/${ws.id}/projects?create=true`; }}
+                                    className="flex items-center gap-1 w-full px-2 py-0.5 text-[11px] text-gray-600 hover:text-indigo-400 transition"
+                                  >
+                                    <Plus className="w-3 h-3" /> Add project
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                      {!pmLoading && pmWorkspaces.length === 0 && (
+                        <p className="text-[11px] text-gray-600 px-3 py-1">No workspaces yet</p>
+                      )}
+                      {userRole === 'admin' && (
+                        <button
+                          onClick={() => { window.location.href = '/pm?create=workspace'; }}
+                          className="flex items-center gap-1.5 w-full px-3 py-1 text-xs text-gray-500 hover:text-indigo-400 transition"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> New Workspace
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <button
+                  onClick={() => {
+                    if (item.external) {
+                      window.location.href = item.url(userEmail);
+                    } else if (item.page) {
+                      onNavigate(item.page);
+                    }
+                  }}
+                  title={isCollapsed ? item.label : ""}
+                  className={`w-full flex items-center ${isCollapsed ? 'justify-center px-2' : 'gap-3 px-4'
+                    } py-3 rounded-lg transition ${isActive
+                      ? 'bg-primary-600 text-white'
+                      : 'text-gray-300 hover:bg-gray-800 hover:text-white dark:hover:bg-servicenow-light'
+                    }`}
+                >
+                  <Icon className="w-5 h-5 shrink-0" />
+                  {!isCollapsed && <span className="font-medium whitespace-nowrap">{item.label}</span>}
+                </button>
+              )}
 
               {hasSubItems && !isCollapsed && (
                 <div className="mt-1 ml-9 space-y-1">
@@ -233,7 +382,7 @@ export default function Sidebar({ userRole = 'engineer', currentPage, onNavigate
                         </span>
                       )}
                     </button>
-                  );
+                    );
                   })}
                 </div>
               )}

@@ -65,7 +65,18 @@ export const punchIn = async (req, res, next) => {
 export const punchOut = async (req, res, next) => {
   try {
     const today = getISTDateString();
-    const punch = await PunchClock.findOne({ userId: req.mongoUser._id, date: today });
+
+    // Also compute yesterday's IST date string as a fallback
+    // This handles midnight-crossing: punched in before midnight, punching out after midnight IST
+    const istYesterday = getISTDate();
+    istYesterday.setDate(istYesterday.getDate() - 1);
+    const yesterday = istYesterday.toISOString().split('T')[0];
+
+    // Try today first, then yesterday
+    let punch = await PunchClock.findOne({ userId: req.mongoUser._id, date: today });
+    if (!punch) {
+      punch = await PunchClock.findOne({ userId: req.mongoUser._id, date: yesterday, punchOut: null, missedPunchOut: { $ne: true } });
+    }
 
     if (!punch) {
       return res.status(400).json({ success: false, message: 'You haven\'t punched in today' });
@@ -78,6 +89,7 @@ export const punchOut = async (req, res, next) => {
     const now = new Date();
     punch.punchOut = now;
     punch.totalMinutes = Math.round((now - punch.punchIn) / (1000 * 60));
+    punch.missedPunchOut = false; // Ensure this is cleared on a valid punch out
     await punch.save();
 
     res.status(200).json({

@@ -33,10 +33,11 @@ export default function AdminAssetManagement() {
     specs: '',
     status: 'available',
     user_id: '',
-    customer_id: '',
     given_date: new Date().toISOString().split('T')[0],
     license_no: '',
-    expiry_date: ''
+    expiry_date: '',
+    oem_account_number: '',
+    asset_name: ''
   });
 
   useEffect(() => {
@@ -79,10 +80,11 @@ export default function AdminAssetManagement() {
         specs: asset.specs || '',
         status: asset.status || 'available',
         user_id: asset.user_id || '',
-        customer_id: asset.customer_id || '',
         given_date: asset.given_date ? new Date(asset.given_date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
         license_no: asset.license_no || '',
-        expiry_date: asset.expiry_date ? new Date(asset.expiry_date).toISOString().split('T')[0] : ''
+        expiry_date: asset.expiry_date ? new Date(asset.expiry_date).toISOString().split('T')[0] : '',
+        oem_account_number: asset.oem_account_number || '',
+        asset_name: asset.asset_name || ''
       });
       setEditingAsset(asset);
     } else {
@@ -94,10 +96,11 @@ export default function AdminAssetManagement() {
         specs: '',
         status: 'available',
         user_id: '',
-        customer_id: '',
         given_date: new Date().toISOString().split('T')[0],
         license_no: '',
-        expiry_date: ''
+        expiry_date: '',
+        oem_account_number: '',
+        asset_name: ''
       });
       setEditingAsset(null);
     }
@@ -117,9 +120,10 @@ export default function AdminAssetManagement() {
         status: formData.status,
         given_date: formData.given_date || null,
         user_id: formData.status === 'assigned' ? formData.user_id : null,
-        customer_id: formData.status === 'assigned_customer' ? formData.customer_id : null,
         license_no: formData.license_no || null,
-        expiry_date: formData.expiry_date || null
+        expiry_date: formData.expiry_date || null,
+        oem_account_number: formData.oem_account_number || null,
+        asset_name: formData.asset_name || null
       };
 
       const url = editingAsset 
@@ -181,7 +185,6 @@ export default function AdminAssetManagement() {
   const filteredAssets = assets.filter(asset => {
     if (activeTab === 'inventory' && asset.status !== 'available') return false;
     if (activeTab === 'employees' && asset.status !== 'assigned') return false;
-    if (activeTab === 'customers' && asset.status !== 'assigned_customer') return false;
 
     if (typeFilter !== 'All' && asset.asset_type !== typeFilter) return false;
 
@@ -214,13 +217,6 @@ export default function AdminAssetManagement() {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/20 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/30">
           Assigned to Staff
-        </span>
-      );
-    }
-    if (s === 'assigned_customer') {
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/20 dark:text-sky-400 border border-sky-200 dark:border-sky-900/30">
-          Deployed
         </span>
       );
     }
@@ -269,8 +265,7 @@ export default function AdminAssetManagement() {
         <div className="flex flex-wrap gap-2 mb-6">
           {[
             { id: 'inventory', label: 'In Inventory', icon: Package, count: assets.filter(a => a.status === 'available').length },
-            { id: 'employees', label: 'Assigned to Staff', icon: UserCheck, count: assets.filter(a => a.status === 'assigned').length },
-            { id: 'customers', label: 'Deployed to Clients', icon: Building2, count: assets.filter(a => a.status === 'assigned_customer').length }
+            { id: 'employees', label: 'Assigned to Staff', icon: UserCheck, count: assets.filter(a => a.status === 'assigned').length }
           ].map(tab => (
             <button
               key={tab.id}
@@ -365,6 +360,9 @@ export default function AdminAssetManagement() {
                     </div>
                     <div>
                       <h3 className="text-base font-bold text-slate-900 dark:text-white">{asset.asset_type}</h3>
+                      {asset.asset_name && (
+                        <p className="text-xs text-slate-550 dark:text-zinc-400 font-semibold mt-0.5">{asset.asset_name}</p>
+                      )}
                       <div className="flex gap-2 mt-1.5">
                         {getStatusBadge(asset.status)}
                       </div>
@@ -397,6 +395,12 @@ export default function AdminAssetManagement() {
                         <span>Expiry Date: <span className="font-semibold text-slate-900 dark:text-white">{new Date(asset.expiry_date).toLocaleDateString()}</span></span>
                       </div>
                     )}
+                    {asset.oem_account_number && (
+                      <div className="flex items-center gap-2 col-span-2 text-indigo-600 dark:text-indigo-400 font-medium">
+                        <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                        <span>OEM Account Number: <span className="font-semibold text-slate-900 dark:text-white">{asset.oem_account_number}</span></span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Specs Details */}
@@ -420,14 +424,6 @@ export default function AdminAssetManagement() {
                           {asset.user_name.charAt(0).toUpperCase()}
                         </div>
                         <span>Staff: <span className="text-slate-900 dark:text-white">{asset.user_name}</span></span>
-                      </div>
-                    )}
-                    {activeTab === 'customers' && asset.customer_name && (
-                      <div className="flex items-center gap-2 font-semibold text-slate-700 dark:text-zinc-300">
-                        <div className="w-5 h-5 rounded bg-sky-50 dark:bg-sky-950/30 flex items-center justify-center text-[10px] font-bold text-sky-650">
-                          {asset.customer_name.charAt(0).toUpperCase()}
-                        </div>
-                        <span>Customer: <span className="text-slate-900 dark:text-white">{asset.customer_name}</span></span>
                       </div>
                     )}
                     <div className="flex items-center gap-1 text-slate-400 ml-auto font-mono text-[10px]">
@@ -467,7 +463,7 @@ export default function AdminAssetManagement() {
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-550 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">Asset Type *</label>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">Asset Type *</label>
                   <select
                     required
                     value={formData.asset_type}
@@ -481,40 +477,49 @@ export default function AdminAssetManagement() {
                   </select>
                 </div>
 
-                {formData.asset_type === 'Other' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">Asset Name (Optional)</label>
+                  <input
+                    type="text"
+                    value={formData.asset_name}
+                    onChange={(e) => setFormData({...formData, asset_name: e.target.value})}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              {formData.asset_type === 'Other' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-550 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">Custom Type *</label>
+                    <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">Custom Type *</label>
                     <input
                       required
                       type="text"
                       value={formData.custom_type}
                       onChange={(e) => setFormData({...formData, custom_type: e.target.value})}
                       className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                      placeholder="e.g. Projector"
                     />
                   </div>
-                )}
-              </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-550 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">Model Name</label>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">Model Name</label>
                   <input
                     type="text"
                     value={formData.model_no}
                     onChange={(e) => setFormData({...formData, model_no: e.target.value})}
                     className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                    placeholder="e.g. Dell Latitude 5420"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-550 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">Serial Number</label>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">Serial Number</label>
                   <input
                     type="text"
                     value={formData.serial_no}
                     onChange={(e) => setFormData({...formData, serial_no: e.target.value})}
                     className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                    placeholder="S/N or Asset Tag"
                   />
                 </div>
               </div>
@@ -522,17 +527,16 @@ export default function AdminAssetManagement() {
               {/* License Fields */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-550 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">License Key / Number</label>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">License Key / Number</label>
                   <input
                     type="text"
                     value={formData.license_no}
                     onChange={(e) => setFormData({...formData, license_no: e.target.value})}
                     className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                    placeholder="e.g. LIC-XXXXX"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-550 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">License Expiry Date</label>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">License Expiry Date</label>
                   <input
                     type="date"
                     value={formData.expiry_date}
@@ -542,14 +546,29 @@ export default function AdminAssetManagement() {
                 </div>
               </div>
 
+              {/* OEM Account Number */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">OEM Account Number</label>
+                  <input
+                    type="text"
+                    value={formData.oem_account_number}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/[^a-zA-Z0-9]/g, '');
+                      setFormData({...formData, oem_account_number: val});
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
+                </div>
+              </div>
+
               <div>
-                <label className="block text-xs font-semibold text-slate-550 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">Specifications & Notes</label>
+                <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">Specifications & Notes</label>
                 <textarea
                   rows="3"
                   value={formData.specs}
                   onChange={(e) => setFormData({...formData, specs: e.target.value})}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                  placeholder="e.g. 16GB RAM, 512GB SSD..."
                 ></textarea>
               </div>
 
@@ -566,14 +585,12 @@ export default function AdminAssetManagement() {
                       onChange={(e) => setFormData({
                         ...formData, 
                         status: e.target.value,
-                        user_id: e.target.value !== 'assigned' ? '' : formData.user_id,
-                        customer_id: e.target.value !== 'assigned_customer' ? '' : formData.customer_id
+                        user_id: e.target.value !== 'assigned' ? '' : formData.user_id
                       })}
                       className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
                     >
                       <option value="available">Available (In Inventory)</option>
                       <option value="assigned">Assigned to Staff Member</option>
-                      <option value="assigned_customer">Deployed to Customer Site</option>
                       <option value="returned">Returned / Pending Inspection</option>
                       <option value="damaged">Damaged / Non-operational</option>
                     </select>
@@ -607,24 +624,7 @@ export default function AdminAssetManagement() {
                     </select>
                   </div>
                 )}
-
-                {/* Customer Selection */}
-                {formData.status === 'assigned_customer' && (
-                  <div className="mt-4 p-4 border border-slate-150 bg-slate-50 dark:border-zinc-800 dark:bg-zinc-950/20 rounded-xl">
-                    <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-450 mb-1.5 uppercase tracking-wide">Select Customer *</label>
-                    <select
-                      required
-                      value={formData.customer_id}
-                      onChange={(e) => setFormData({...formData, customer_id: e.target.value})}
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                    >
-                      <option value="">Select customer...</option>
-                      {customers.map(c => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                {/* Customer Selection Block Removed */}
               </div>
 
               {/* Action Buttons */}

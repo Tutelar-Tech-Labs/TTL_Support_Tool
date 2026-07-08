@@ -12,6 +12,7 @@ import {
   deleteTicket,
   sendFeedbackEmail
 } from "../controllers/ticketController.js";
+import { verifyToken } from "../middlewares/authMiddleware.js";
 
 const router = express.Router();
 
@@ -31,13 +32,13 @@ const storage = multer.diskStorage({
 
 const upload = multer({ storage });
 
-router.post("/create", upload.single("attachment"), createTicket);
-router.get("/dashboard", getTickets);
-router.get("/:id", getTicketById);
-router.put("/:id", upload.single("attachment"), updateTicket);
-router.put("/:id/transfer", transferTicket);
-router.delete("/:id", deleteTicket);
-router.delete("/:ticketId/attachments/:attachmentId", deleteAttachment);
-router.post("/:id/feedback-email", upload.single("feedback"), sendFeedbackEmail);
+router.post("/create", verifyToken, upload.single("attachment"), createTicket);
+router.get("/dashboard", verifyToken, getTickets);
+router.get("/:id", verifyToken, getTicketById);
+router.put("/:id", verifyToken, upload.single("attachment"), updateTicket);
+router.put("/:id/transfer", verifyToken, transferTicket);
+router.delete("/:id", verifyToken, deleteTicket);
+router.delete("/:ticketId/attachments/:attachmentId", verifyToken, deleteAttachment);
+router.post("/:id/feedback-email", verifyToken, upload.single("feedback"), sendFeedbackEmail);
 
 export default router;
