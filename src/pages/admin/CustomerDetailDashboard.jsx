@@ -54,7 +54,8 @@ export default function CustomerDetailDashboard() {
     department: "IT",
     email: "",
     phone: "",
-    is_primary: false
+    is_primary: false,
+    is_inactive: false
   });
 
   // Technology State (Screen 5)
@@ -126,47 +127,59 @@ export default function CustomerDetailDashboard() {
   const [editingAsset, setEditingAsset] = useState(null);
   const [assetModalType, setAssetModalType] = useState("hardware"); // hardware or license
   const [assetForm, setAssetForm] = useState({
-    asset_type: "",
+    oem: "",
     asset_name: "",
+    type: "Hardware",
     model_no: "",
     serial_no: "",
     license_no: "",
-    specs: "",
-    given_date: new Date().toISOString().split("T")[0],
     expiry_date: "",
+    location: "",
+    status: "Active",
+    manual: "",
     oem_account_number: "",
-    status: "Active"
+    oem_account_number_2: "",
+    specs: "",
+    given_date: new Date().toISOString().split("T")[0]
   });
 
-  const handleOpenAssetModal = (type, asset = null) => {
-    setAssetModalType(type);
+  const handleOpenAssetModal = (typeVal, asset = null) => {
+    setAssetModalType(typeVal);
     if (asset) {
       setEditingAsset(asset);
       setAssetForm({
-        asset_type: asset.asset_type || "",
+        oem: asset.oem || "",
         asset_name: asset.asset_name || "",
+        type: asset.type || (typeVal === 'license' ? 'Software' : 'Hardware'),
         model_no: asset.model_no || "",
         serial_no: asset.serial_no || "",
         license_no: asset.license_no || "",
-        specs: asset.specs || "",
-        given_date: asset.given_date ? new Date(asset.given_date).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
         expiry_date: asset.expiry_date ? new Date(asset.expiry_date).toISOString().split("T")[0] : "",
+        location: asset.location || "",
+        status: asset.status || "Active",
+        manual: asset.manual || "",
         oem_account_number: asset.oem_account_number || "",
-        status: asset.status || "Active"
+        oem_account_number_2: asset.oem_account_number_2 || "",
+        specs: asset.specs || "",
+        given_date: asset.given_date ? new Date(asset.given_date).toISOString().split("T")[0] : new Date().toISOString().split("T")[0]
       });
     } else {
       setEditingAsset(null);
       setAssetForm({
-        asset_type: type === "license" ? "Software License" : "",
+        oem: "",
         asset_name: "",
+        type: typeVal === 'license' ? 'Software' : 'Hardware',
         model_no: "",
         serial_no: "",
         license_no: "",
-        specs: "",
-        given_date: new Date().toISOString().split("T")[0],
         expiry_date: "",
+        location: "",
+        status: "Active",
+        manual: "",
         oem_account_number: "",
-        status: "Active"
+        oem_account_number_2: "",
+        specs: "",
+        given_date: new Date().toISOString().split("T")[0]
       });
     }
     setShowAssetModal(true);
@@ -182,8 +195,7 @@ export default function CustomerDetailDashboard() {
 
       const method = editingAsset ? "PUT" : "POST";
       const payload = {
-        ...assetForm,
-        license_no: assetModalType === "license" ? assetForm.license_no : null
+        ...assetForm
       };
 
       const res = await fetch(url, {
@@ -1149,6 +1161,19 @@ export default function CustomerDetailDashboard() {
                         onChange={e => setBasicForm({ ...basicForm, website: e.target.value })}
                       />
                     </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-slate-450 dark:text-zinc-550 mb-1.5">Support Type</label>
+                      <input
+                        type="text"
+                        readOnly
+                        className="w-full px-3 py-2 rounded-lg border border-transparent bg-slate-50 dark:bg-zinc-950/20 text-sm cursor-not-allowed font-medium text-slate-700 dark:text-zinc-300"
+                        value={(() => {
+                          const activeContracts = customer.support?.filter(s => s.status !== 'Expired' && !isExpired(s.end_date)) || [];
+                          if (activeContracts.length === 0) return "No Support";
+                          return [...new Set(activeContracts.map(s => s.support_type))].join(', ');
+                        })()}
+                      />
+                    </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-xs font-bold uppercase text-slate-450 dark:text-zinc-550 mb-1.5">Users</label>
@@ -1281,7 +1306,7 @@ export default function CustomerDetailDashboard() {
                   </div>
                   <button
                     onClick={() => {
-                      setContactForm({ contact_name: "", designation: "", department: "IT", email: "", phone: "", is_primary: false });
+                      setContactForm({ contact_name: "", designation: "", department: "IT", email: "", phone: "", is_primary: false, is_inactive: false });
                       setEditingContact(null);
                       setShowContactModal(true);
                     }}
@@ -1331,7 +1356,7 @@ export default function CustomerDetailDashboard() {
                       })
                       .map((c) => (
                         <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 group">
-                          <td className="p-3 font-semibold text-slate-900 dark:text-white">{c.contact_name}</td>
+                          <td className={`p-3 font-semibold ${c.is_inactive ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white'}`}>{c.contact_name}</td>
                           <td className="p-3 text-slate-600 dark:text-zinc-350">{c.designation || "—"}</td>
                           <td className="p-3">
                             <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
@@ -1534,43 +1559,53 @@ export default function CustomerDetailDashboard() {
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm border-collapse">
+                  <table className="w-full text-left text-xs border-collapse min-w-[1700px]">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
                         <th className="p-3">OEM</th>
-                        <th className="p-3">Product</th>
+                        <th className="p-3">Asset Name</th>
+                        <th className="p-3">Type</th>
+                        <th className="p-3">Model</th>
                         <th className="p-3">Serial Number</th>
-                        <th className="p-3">Start Date</th>
-                        <th className="p-3">End Date</th>
+                        <th className="p-3">Licenses</th>
+                        <th className="p-3">Expiry Date</th>
+                        <th className="p-3">Location</th>
                         <th className="p-3">Status</th>
+                        <th className="p-3">Manual</th>
+                        <th className="p-3">OEM Account 1</th>
+                        <th className="p-3">OEM Account 2</th>
+                        <th className="p-3">Specs & Notes</th>
                         <th className="p-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-                      {customer.assets?.filter(a => !a.license_no).map((asset) => (
+                      {customer.assets?.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)).map((asset) => (
                         <tr key={asset.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 group">
                           <td className="p-3 font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                             <Shield className="w-4 h-4 text-indigo-500" />
-                            {asset.asset_type}
+                            {asset.oem || "—"}
                           </td>
-                          <td className="p-3 font-medium text-slate-700 dark:text-slate-300">{asset.model_no || "—"}</td>
+                          <td className="p-3 font-medium text-slate-700 dark:text-slate-350">{asset.asset_name || "—"}</td>
+                          <td className="p-3 text-slate-500">{asset.type || "Hardware"}</td>
+                          <td className="p-3 text-slate-700 dark:text-slate-300">{asset.model_no || "—"}</td>
                           <td className="p-3 font-mono text-xs text-slate-500">{asset.serial_no || "—"}</td>
-                          <td className="p-3 font-mono text-xs text-slate-500">
-                            {asset.given_date ? new Date(asset.given_date).toLocaleDateString() : "—"}
-                          </td>
+                          <td className="p-3 text-slate-500 max-w-[150px] truncate" title={asset.license_no}>{asset.license_no || "—"}</td>
                           <td className="p-3 font-mono text-xs text-slate-500">
                             {asset.expiry_date ? new Date(asset.expiry_date).toLocaleDateString() : "—"}
                           </td>
+                          <td className="p-3 text-slate-500">{asset.location || "—"}</td>
                           <td className="p-3">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${isExpired(asset.expiry_date)
-                              ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400'
-                              : expiringWithin30Days(asset.expiry_date)
-                                ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
-                                : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-455'
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${asset.status === 'Active' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-455' :
+                                asset.status === 'EOL' ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400' :
+                                  'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
                               }`}>
-                              {isExpired(asset.expiry_date) ? "Expired" : "Active"}
+                              {asset.status || "Active"}
                             </span>
                           </td>
+                          <td className="p-3 text-slate-500">{asset.manual || "—"}</td>
+                          <td className="p-3 font-mono text-xs text-slate-500">{asset.oem_account_number || "—"}</td>
+                          <td className="p-3 font-mono text-xs text-slate-500">{asset.oem_account_number_2 || "—"}</td>
+                          <td className="p-3 text-slate-500 max-w-[150px] truncate" title={asset.specs}>{asset.specs || "—"}</td>
                           <td className="p-3 text-right">
                             <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                               <button onClick={() => handleOpenAssetModal('hardware', asset)} className="text-slate-500 hover:text-indigo-650">
@@ -1583,9 +1618,9 @@ export default function CustomerDetailDashboard() {
                           </td>
                         </tr>
                       ))}
-                      {(!customer.assets || customer.assets.filter(a => !a.license_no).length === 0) && (
+                      {(!customer.assets || customer.assets.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)).length === 0) && (
                         <tr>
-                          <td colSpan="7" className="p-4 text-center text-slate-400 italic">No hardware assets registered</td>
+                          <td colSpan="14" className="p-4 text-center text-slate-400 italic">No hardware assets registered</td>
                         </tr>
                       )}
                     </tbody>
@@ -1608,41 +1643,53 @@ export default function CustomerDetailDashboard() {
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm border-collapse">
+                  <table className="w-full text-left text-xs border-collapse min-w-[1700px]">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
-                        <th className="p-3">Product</th>
-                        <th className="p-3">License Key / Description</th>
-                        <th className="p-3">Start Date</th>
-                        <th className="p-3">End Date</th>
+                        <th className="p-3">OEM</th>
+                        <th className="p-3">Asset Name</th>
+                        <th className="p-3">Type</th>
+                        <th className="p-3">Model</th>
+                        <th className="p-3">Serial Number</th>
+                        <th className="p-3">Licenses</th>
+                        <th className="p-3">Expiry Date</th>
+                        <th className="p-3">Location</th>
                         <th className="p-3">Status</th>
+                        <th className="p-3">Manual</th>
+                        <th className="p-3">OEM Account 1</th>
+                        <th className="p-3">OEM Account 2</th>
+                        <th className="p-3">Specs & Notes</th>
                         <th className="p-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-                      {customer.assets?.filter(a => a.license_no).map((asset) => (
+                      {customer.assets?.filter(a => a.type === 'Software' || (!a.type && a.license_no)).map((asset) => (
                         <tr key={asset.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 group">
                           <td className="p-3 font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                             <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                            {asset.model_no || asset.asset_type}
+                            {asset.oem || "—"}
                           </td>
-                          <td className="p-3 font-mono text-xs text-slate-500">{asset.license_no || "—"}</td>
-                          <td className="p-3 font-mono text-xs text-slate-500">
-                            {asset.given_date ? new Date(asset.given_date).toLocaleDateString() : "—"}
-                          </td>
+                          <td className="p-3 font-medium text-slate-700 dark:text-slate-355">{asset.asset_name || "—"}</td>
+                          <td className="p-3 text-slate-500">{asset.type || "Software"}</td>
+                          <td className="p-3 text-slate-750 dark:text-slate-300">{asset.model_no || "—"}</td>
+                          <td className="p-3 font-mono text-xs text-slate-500">{asset.serial_no || "—"}</td>
+                          <td className="p-3 text-slate-500 max-w-[150px] truncate" title={asset.license_no}>{asset.license_no || "—"}</td>
                           <td className="p-3 font-mono text-xs text-slate-500">
                             {asset.expiry_date ? new Date(asset.expiry_date).toLocaleDateString() : "—"}
                           </td>
+                          <td className="p-3 text-slate-500">{asset.location || "—"}</td>
                           <td className="p-3">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${isExpired(asset.expiry_date)
-                              ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400'
-                              : expiringWithin30Days(asset.expiry_date)
-                                ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
-                                : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-455'
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${asset.status === 'Active' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-455' :
+                                asset.status === 'EOL' ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400' :
+                                  'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
                               }`}>
-                              {isExpired(asset.expiry_date) ? "Expired" : "Active"}
+                              {asset.status || "Active"}
                             </span>
                           </td>
+                          <td className="p-3 text-slate-500">{asset.manual || "—"}</td>
+                          <td className="p-3 font-mono text-xs text-slate-500">{asset.oem_account_number || "—"}</td>
+                          <td className="p-3 font-mono text-xs text-slate-500">{asset.oem_account_number_2 || "—"}</td>
+                          <td className="p-3 text-slate-500 max-w-[150px] truncate" title={asset.specs}>{asset.specs || "—"}</td>
                           <td className="p-3 text-right">
                             <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                               <button onClick={() => handleOpenAssetModal('license', asset)} className="text-slate-500 hover:text-indigo-650">
@@ -1655,9 +1702,9 @@ export default function CustomerDetailDashboard() {
                           </td>
                         </tr>
                       ))}
-                      {(!customer.assets || customer.assets.filter(a => a.license_no).length === 0) && (
+                      {(!customer.assets || customer.assets.filter(a => a.type === 'Software' || (!a.type && a.license_no)).length === 0) && (
                         <tr>
-                          <td colSpan="6" className="p-4 text-center text-slate-400 italic">No software licenses registered</td>
+                          <td colSpan="14" className="p-4 text-center text-slate-400 italic">No software licenses registered</td>
                         </tr>
                       )}
                     </tbody>
@@ -2102,9 +2149,15 @@ export default function CustomerDetailDashboard() {
                   <input type="tel" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="10-digit number" value={contactForm.phone} onChange={e => setContactForm({ ...contactForm, phone: e.target.value })} />
                 </div>
               </div>
-              <div className="flex items-center gap-2 pt-2">
-                <input type="checkbox" className="text-indigo-600 rounded border-slate-350 focus:ring-0 cursor-pointer" id="is_primary" checked={contactForm.is_primary} onChange={e => setContactForm({ ...contactForm, is_primary: e.target.checked })} />
-                <label htmlFor="is_primary" className="text-xs font-bold uppercase text-slate-500 select-none cursor-pointer">Set as Primary Contact</label>
+              <div className="flex items-center gap-6 pt-2">
+                <div className="flex items-center gap-2">
+                  <input type="checkbox" className="text-indigo-600 rounded border-slate-350 focus:ring-0 cursor-pointer" id="is_primary" checked={!!contactForm.is_primary} onChange={e => setContactForm({ ...contactForm, is_primary: e.target.checked })} />
+                  <label htmlFor="is_primary" className="text-xs font-bold uppercase text-slate-500 select-none cursor-pointer">Set as Primary Contact</label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input type="checkbox" className="text-red-650 rounded border-slate-350 focus:ring-0 cursor-pointer" id="is_inactive" checked={!!contactForm.is_inactive} onChange={e => setContactForm({ ...contactForm, is_inactive: e.target.checked })} />
+                  <label htmlFor="is_inactive" className="text-xs font-bold uppercase text-slate-500 select-none cursor-pointer">Set as Inactive</label>
+                </div>
               </div>
               <div className="flex justify-end gap-3 pt-3">
                 <button type="button" onClick={() => setShowContactModal(false)} className="px-4 py-2 border border-slate-250 dark:border-zinc-750 hover:bg-slate-100 dark:hover:bg-zinc-805 text-slate-600 dark:text-zinc-300 rounded-lg text-xs font-bold transition-colors">Cancel</button>
@@ -2420,140 +2473,136 @@ export default function CustomerDetailDashboard() {
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleSaveAsset} className="p-6 space-y-5">
+            <form onSubmit={handleSaveAsset} className="p-6 space-y-6">
 
-              {assetModalType === 'hardware' ? (
-                <>
-                  {/* Hardware Fields */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Asset Type *</label>
-                      <select
-                        required
-                        value={assetForm.asset_type}
-                        onChange={(e) => setAssetForm({ ...assetForm, asset_type: e.target.value })}
-                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                      >
-                        <option value="">Select Type...</option>
-                        <option value="Server">Server</option>
-                        <option value="Firewall">Firewall</option>
-                        <option value="Switch">Switch</option>
-                        <option value="Router">Router</option>
-                        <option value="Laptop">Laptop</option>
-                        <option value="Desktop">Desktop</option>
-                        <option value="Storage">Storage</option>
-                        <option value="Other">Other</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Asset Name</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Primary Active Firewall"
-                        value={assetForm.asset_name}
-                        onChange={(e) => setAssetForm({ ...assetForm, asset_name: e.target.value })}
-                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Model / Product Model</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. FortiGate 100F"
-                        value={assetForm.model_no}
-                        onChange={(e) => setAssetForm({ ...assetForm, model_no: e.target.value })}
-                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Serial Number</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. FG100FTK21000124"
-                        value={assetForm.serial_no}
-                        onChange={(e) => setAssetForm({ ...assetForm, serial_no: e.target.value })}
-                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                      />
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <>
-                  {/* License Fields */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Product / Software Name *</label>
-                      <input
-                        required
-                        type="text"
-                        placeholder="e.g. Office 365 Enterprise"
-                        value={assetForm.model_no}
-                        onChange={(e) => setAssetForm({ ...assetForm, model_no: e.target.value, asset_type: 'Software License' })}
-                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">License Key / Description *</label>
-                      <input
-                        required
-                        type="text"
-                        placeholder="e.g. LIC-MS365-100-USER"
-                        value={assetForm.license_no}
-                        onChange={(e) => setAssetForm({ ...assetForm, license_no: e.target.value })}
-                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                      />
-                    </div>
-                  </div>
-                </>
-              )}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Deployment / Start Date</label>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">OEM</label>
                   <input
-                    type="date"
-                    value={assetForm.given_date}
-                    onChange={(e) => setAssetForm({ ...assetForm, given_date: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                    type="text"
+                    value={assetForm.oem}
+                    onChange={(e) => setAssetForm({ ...assetForm, oem: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Expiry / End Date</label>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Asset Name</label>
                   <input
-                    type="date"
-                    value={assetForm.expiry_date}
-                    onChange={(e) => setAssetForm({ ...assetForm, expiry_date: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                    type="text"
+                    value={assetForm.asset_name}
+                    onChange={(e) => setAssetForm({ ...assetForm, asset_name: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">OEM Account Number</label>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Type *</label>
+                  <select
+                    required
+                    value={assetForm.type}
+                    onChange={(e) => setAssetForm({ ...assetForm, type: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  >
+                    <option value="Hardware">Hardware</option>
+                    <option value="Software">Software</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Status *</label>
+                  <select
+                    required
+                    value={assetForm.status}
+                    onChange={(e) => setAssetForm({ ...assetForm, status: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  >
+                    <option value="Active">Active</option>
+                    <option value="EOL">EOL</option>
+                    <option value="pending license">pending license</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Model</label>
                   <input
                     type="text"
-                    placeholder="e.g. ACC100938"
-                    value={assetForm.oem_account_number}
-                    onChange={(e) => setAssetForm({ ...assetForm, oem_account_number: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                    value={assetForm.model_no}
+                    onChange={(e) => setAssetForm({ ...assetForm, model_no: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Status</label>
-                  <select
-                    value={assetForm.status}
-                    onChange={(e) => setAssetForm({ ...assetForm, status: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Expired">Expired</option>
-                    <option value="Inactive">Inactive</option>
-                  </select>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Serial Number</label>
+                  <input
+                    type="text"
+                    value={assetForm.serial_no}
+                    onChange={(e) => setAssetForm({ ...assetForm, serial_no: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Licenses (Separate with comma for multiple licenses)</label>
+                <input
+                  type="text"
+                  value={assetForm.license_no}
+                  onChange={(e) => setAssetForm({ ...assetForm, license_no: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Expiry Date</label>
+                  <input
+                    type="date"
+                    value={assetForm.expiry_date}
+                    onChange={(e) => setAssetForm({ ...assetForm, expiry_date: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Location</label>
+                  <input
+                    type="text"
+                    value={assetForm.location}
+                    onChange={(e) => setAssetForm({ ...assetForm, location: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Manual</label>
+                  <input
+                    type="text"
+                    value={assetForm.manual}
+                    onChange={(e) => setAssetForm({ ...assetForm, manual: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">OEM Account Number 1</label>
+                  <input
+                    type="text"
+                    value={assetForm.oem_account_number}
+                    onChange={(e) => setAssetForm({ ...assetForm, oem_account_number: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">OEM Account Number 2</label>
+                  <input
+                    type="text"
+                    value={assetForm.oem_account_number_2}
+                    onChange={(e) => setAssetForm({ ...assetForm, oem_account_number_2: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
                 </div>
               </div>
 
@@ -2561,10 +2610,9 @@ export default function CustomerDetailDashboard() {
                 <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Specifications & Notes</label>
                 <textarea
                   rows="3"
-                  placeholder="e.g. 100 SSL VPN Licenses, Rack position B12"
                   value={assetForm.specs}
                   onChange={(e) => setAssetForm({ ...assetForm, specs: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white resize-none"
                 ></textarea>
               </div>
 

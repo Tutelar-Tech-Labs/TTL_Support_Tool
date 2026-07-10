@@ -405,7 +405,7 @@ export const getCustomerDetails = async (req, res) => {
     const [moms] = await db.query("SELECT * FROM customer_moms WHERE customer_id = ? ORDER BY meeting_date DESC", [id]);
     const [actionItems] = await db.query("SELECT * FROM customer_action_items WHERE customer_id = ?", [id]);
     const [timeline] = await db.query("SELECT * FROM customer_timelines WHERE customer_id = ? ORDER BY date DESC", [id]);
-    const [assets] = await db.query("SELECT id, customer_id, asset_type, model_no, serial_no, license_no, expiry_date, status, given_date, specs, oem_account_number, asset_name FROM customer_assets WHERE customer_id = ?", [id]);
+    const [assets] = await db.query("SELECT * FROM customer_assets WHERE customer_id = ?", [id]);
     const [oemContacts] = await db.query("SELECT * FROM customer_oem_contacts WHERE customer_id = ? ORDER BY id ASC", [id]);
 
     // Fetch sales opportunities
@@ -564,12 +564,12 @@ export const syncCustomerContacts = async (req, res) => {
         .filter(c => c.contact_name)
         .map(c => {
           const phone = c.phone ? String(c.phone).replace(/\D/g, '') : null;
-          return [id, c.contact_name, phone, c.email, c.designation || null, c.department || null, c.is_primary ? 1 : 0];
+          return [id, c.contact_name, phone, c.email, c.designation || null, c.department || null, c.is_primary ? 1 : 0, c.is_inactive ? 1 : 0];
         });
 
       if (contactValues.length > 0) {
         await db.query(
-          "INSERT INTO customer_contacts (customer_id, contact_name, phone, email, designation, department, is_primary) VALUES ?",
+          "INSERT INTO customer_contacts (customer_id, contact_name, phone, email, designation, department, is_primary, is_inactive) VALUES ?",
           [contactValues]
         );
       }
@@ -822,29 +822,35 @@ export const deleteCustomerTimeline = async (req, res) => {
 export const createCustomerAsset = async (req, res) => {
   try {
     const { id } = req.params;
-    const { asset_type, asset_name, model_no, serial_no, license_no, specs, given_date, expiry_date, oem_account_number, status } = req.body;
-
-    if (!asset_type) {
-      return res.status(400).json({ message: "Asset Type is required" });
-    }
+    const { 
+      oem, asset_name, type, model_no, serial_no, license_no, 
+      expiry_date, location, status, manual, oem_account_number, 
+      oem_account_number_2, specs, given_date, asset_type 
+    } = req.body;
 
     const [result] = await db.query(
       `INSERT INTO customer_assets (
-        customer_id, asset_type, asset_name, model_no, serial_no, license_no, 
-        specs, given_date, expiry_date, oem_account_number, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        customer_id, oem, asset_name, type, model_no, serial_no, license_no, 
+        expiry_date, location, status, manual, oem_account_number, 
+        oem_account_number_2, specs, given_date, asset_type
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
-        asset_type,
+        oem || null,
         asset_name || null,
+        type || null,
         model_no || null,
         serial_no || null,
         license_no || null,
+        parseDateOnly(expiry_date),
+        location || null,
+        status || 'Active',
+        manual || null,
+        oem_account_number || null,
+        oem_account_number_2 || null,
         specs || null,
         parseDateOnly(given_date),
-        parseDateOnly(expiry_date),
-        oem_account_number || null,
-        status || 'Active'
+        asset_type || null
       ]
     );
 
@@ -858,28 +864,34 @@ export const createCustomerAsset = async (req, res) => {
 export const updateCustomerAsset = async (req, res) => {
   try {
     const { id, assetId } = req.params;
-    const { asset_type, asset_name, model_no, serial_no, license_no, specs, given_date, expiry_date, oem_account_number, status } = req.body;
-
-    if (!asset_type) {
-      return res.status(400).json({ message: "Asset Type is required" });
-    }
+    const { 
+      oem, asset_name, type, model_no, serial_no, license_no, 
+      expiry_date, location, status, manual, oem_account_number, 
+      oem_account_number_2, specs, given_date, asset_type 
+    } = req.body;
 
     await db.query(
       `UPDATE customer_assets 
-       SET asset_type = ?, asset_name = ?, model_no = ?, serial_no = ?, license_no = ?, 
-           specs = ?, given_date = ?, expiry_date = ?, oem_account_number = ?, status = ?
+       SET oem = ?, asset_name = ?, type = ?, model_no = ?, serial_no = ?, license_no = ?, 
+           expiry_date = ?, location = ?, status = ?, manual = ?, oem_account_number = ?, 
+           oem_account_number_2 = ?, specs = ?, given_date = ?, asset_type = ?
        WHERE id = ? AND customer_id = ?`,
       [
-        asset_type,
+        oem || null,
         asset_name || null,
+        type || null,
         model_no || null,
         serial_no || null,
         license_no || null,
+        parseDateOnly(expiry_date),
+        location || null,
+        status || 'Active',
+        manual || null,
+        oem_account_number || null,
+        oem_account_number_2 || null,
         specs || null,
         parseDateOnly(given_date),
-        parseDateOnly(expiry_date),
-        oem_account_number || null,
-        status || 'Active',
+        asset_type || null,
         assetId,
         id
       ]
