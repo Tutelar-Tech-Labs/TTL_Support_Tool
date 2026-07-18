@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   Building, Users, Cpu, ShieldCheck, StickyNote, Clock, Activity,
   Plus, Trash2, Edit, Save, Search, ArrowLeft, Calendar, Mail,
   Phone, Briefcase, MapPin, Globe, CheckCircle2, AlertTriangle,
-  FileText, Shield, HardDrive, Info
+  FileText, Shield, HardDrive, Info, FileSpreadsheet, Upload,
+  X, CheckCircle, AlertCircle, Download
 } from "lucide-react";
 import EngineerLayout from "../../components/common/EngineerLayout";
 
@@ -143,6 +144,17 @@ export default function CustomerDetailDashboard() {
     given_date: new Date().toISOString().split("T")[0]
   });
 
+  // Excel Import States
+  const [showExcelModal, setShowExcelModal] = useState(false);
+  const [excelModalType, setExcelModalType] = useState('hardware'); // 'hardware' | 'license'
+  const [excelStep, setExcelStep] = useState(1); // 1=drop, 2=preview, 3=done
+  const [excelFile, setExcelFile] = useState(null);
+  const [excelDragging, setExcelDragging] = useState(false);
+  const [excelPreview, setExcelPreview] = useState({ valid: [], errors: [], totalParsed: 0 });
+  const [excelImporting, setExcelImporting] = useState(false);
+  const [excelResult, setExcelResult] = useState(null);
+  const excelInputRef = useRef(null);
+
   const handleOpenAssetModal = (typeVal, asset = null) => {
     setAssetModalType(typeVal);
     if (asset) {
@@ -240,6 +252,121 @@ export default function CustomerDetailDashboard() {
       toast.error("Error deleting asset");
     }
   };
+
+  // Excel Import Handlers
+  const handleExcelUpload = (type) => {
+    setExcelModalType(type);
+    setExcelStep(1);
+    setExcelFile(null);
+    setExcelPreview({ valid: [], errors: [], totalParsed: 0 });
+    setExcelResult(null);
+    setExcelImporting(false);
+    setShowExcelModal(true);
+  };
+
+  const handleExportExcel = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${API_URL}/api/customers/${id}/assets/export`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        toast.error("Failed to export assets");
+        return;
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${customer?.name || "customer"}_assets.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success("Assets exported successfully!");
+    } catch (err) {
+      console.error(err);
+      toast.error("Error exporting assets");
+    }
+  };
+
+  const processExcelFile = useCallback(async (file) => {
+    if (!file) return;
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['xlsx', 'xls'].includes(ext)) {
+      toast.error('Only .xlsx or .xls files are accepted');
+      return;
+    }
+    setExcelFile(file);
+    setExcelImporting(true);
+    try {
+      const token = localStorage.getItem('token');
+      const form = new FormData();
+      form.append('file', file);
+      form.append('assetType', excelModalType === 'license' ? 'Software' : 'Hardware');
+      const res = await fetch(`${API_URL}/api/customers/${id}/assets/import-excel`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.message || 'Failed to parse file');
+        setExcelImporting(false);
+        return;
+      }
+      setExcelPreview(data);
+      setExcelStep(2);
+    } catch (err) {
+      console.error(err);
+      toast.error('Error uploading file');
+    } finally {
+      setExcelImporting(false);
+    }
+  }, [API_URL, id, excelModalType]);
+
+  const handleExcelConfirm = async () => {
+    if (excelPreview.valid.length === 0) {
+      toast.error('No valid rows to import');
+      return;
+    }
+    setExcelImporting(true);
+    try {
+      const token = localStorage.getItem('token');
+      const rows = excelPreview.valid.map(r => r.data);
+      const res = await fetch(`${API_URL}/api/customers/${id}/assets/import-excel/confirm`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ rows })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.message || 'Import failed');
+        return;
+      }
+      setExcelResult(data);
+      setExcelStep(3);
+      fetchCustomerDetails();
+    } catch (err) {
+      console.error(err);
+      toast.error('Error confirming import');
+    } finally {
+      setExcelImporting(false);
+    }
+  };
+
+  const handleExcelDrop = useCallback((e) => {
+    e.preventDefault();
+    setExcelDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) processExcelFile(file);
+  }, [processExcelFile]);
+
+  const handleExcelDragOver = (e) => { e.preventDefault(); setExcelDragging(true); };
+  const handleExcelDragLeave = () => setExcelDragging(false);
 
   // Fetch all details
   const fetchCustomerDetails = async () => {
@@ -1550,18 +1677,32 @@ export default function CustomerDetailDashboard() {
                   <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
                     Hardware Assets
                   </h2>
-                  <button
-                    onClick={() => handleOpenAssetModal('hardware')}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-650 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Asset
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={handleExportExcel}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-705 rounded-lg text-xs font-bold border border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/30 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Export Excel
+                    </button>
+                    <button
+                      onClick={() => handleOpenAssetModal('hardware')}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-655 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add Asset
+                    </button>
+                    <button
+                      onClick={() => handleExcelUpload('hardware')}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-xs font-bold border border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/30 cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" /> Import Excel
+                    </button>
+                  </div>
                 </div>
 
-                <div className="overflow-x-auto">
+                <div className="overflow-auto max-h-[530px] border border-slate-200 dark:border-zinc-800 rounded-xl">
                   <table className="w-full text-left text-xs border-collapse min-w-[1700px]">
-                    <thead>
-                      <tr className="border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
+                    <thead className="sticky top-0 bg-white dark:bg-zinc-900 z-10 shadow-[0_1px_0_0_rgba(226,232,240,1)] dark:shadow-[0_1px_0_0_rgba(63,63,70,1)]">
+                      <tr className="bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
                         <th className="p-3">OEM</th>
                         <th className="p-3">Asset Name</th>
                         <th className="p-3">Type</th>
@@ -1634,18 +1775,32 @@ export default function CustomerDetailDashboard() {
                   <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
                     Licenses
                   </h2>
-                  <button
-                    onClick={() => handleOpenAssetModal('license')}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-650 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add License
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={handleExportExcel}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-705 rounded-lg text-xs font-bold border border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/30 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Export Excel
+                    </button>
+                    <button
+                      onClick={() => handleOpenAssetModal('license')}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-655 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add License
+                    </button>
+                    <button
+                      onClick={() => handleExcelUpload('license')}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-xs font-bold border border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/30 cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" /> Import Excel
+                    </button>
+                  </div>
                 </div>
 
-                <div className="overflow-x-auto">
+                <div className="overflow-auto max-h-[530px] border border-slate-200 dark:border-zinc-800 rounded-xl">
                   <table className="w-full text-left text-xs border-collapse min-w-[1700px]">
-                    <thead>
-                      <tr className="border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
+                    <thead className="sticky top-0 bg-white dark:bg-zinc-900 z-10 shadow-[0_1px_0_0_rgba(226,232,240,1)] dark:shadow-[0_1px_0_0_rgba(63,63,70,1)]">
+                      <tr className="bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
                         <th className="p-3">OEM</th>
                         <th className="p-3">Asset Name</th>
                         <th className="p-3">Type</th>
@@ -2634,6 +2789,271 @@ export default function CustomerDetailDashboard() {
               </div>
 
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* 8. Excel Import Modal */}
+      {showExcelModal && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/70 dark:bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden shadow-2xl flex flex-col">
+
+            {/* Modal Header */}
+            <div className="p-5 border-b border-slate-150 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/70 flex justify-between items-center shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30">
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Import {excelModalType === 'license' ? 'Licenses' : 'Hardware Assets'} from Excel
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                    {excelStep === 1 && 'Upload an .xlsx file to bulk-import assets'}
+                    {excelStep === 2 && `Preview — ${excelPreview.valid?.length || 0} valid row(s), ${excelPreview.errors?.length || 0} skipped`}
+                    {excelStep === 3 && 'Import complete'}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowExcelModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Step 1: Drop Zone */}
+            {excelStep === 1 && (
+              <div className="p-8 flex flex-col items-center gap-6">
+                {/* Step Indicators */}
+                <div className="flex items-center gap-2 text-xs text-slate-400">
+                  <span className="flex items-center gap-1 font-semibold text-emerald-600"><span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px]">1</span> Upload</span>
+                  <span className="w-8 h-px bg-slate-200 dark:bg-zinc-700" />
+                  <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[10px]">2</span> Preview</span>
+                  <span className="w-8 h-px bg-slate-200 dark:bg-zinc-700" />
+                  <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[10px]">3</span> Done</span>
+                </div>
+
+                {excelImporting ? (
+                  <div className="flex flex-col items-center gap-3 py-8">
+                    <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                    <p className="text-sm text-slate-500">Parsing your Excel file…</p>
+                  </div>
+                ) : (
+                  <>
+                    <div
+                      id="excel-drop-zone"
+                      onDrop={handleExcelDrop}
+                      onDragOver={handleExcelDragOver}
+                      onDragLeave={handleExcelDragLeave}
+                      onClick={() => excelInputRef.current?.click()}
+                      className={`w-full border-2 border-dashed rounded-xl p-10 flex flex-col items-center gap-3 cursor-pointer transition-all duration-150 ${
+                        excelDragging
+                          ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/10'
+                          : 'border-slate-300 dark:border-zinc-700 hover:border-emerald-400 hover:bg-slate-50 dark:hover:bg-zinc-850/30'
+                      }`}
+                    >
+                      <div className={`p-3 rounded-xl transition-colors ${
+                        excelDragging ? 'bg-emerald-100 dark:bg-emerald-950/30' : 'bg-slate-100 dark:bg-zinc-800'
+                      }`}>
+                        <Upload className={`w-6 h-6 ${excelDragging ? 'text-emerald-600' : 'text-slate-400'}`} />
+                      </div>
+                      <div className="text-center">
+                        <p className="text-sm font-semibold text-slate-700 dark:text-zinc-200">
+                          {excelFile ? excelFile.name : 'Drop your Excel file here'}
+                        </p>
+                        <p className="text-xs text-slate-400 mt-1">.xlsx or .xls — max 5MB</p>
+                      </div>
+                      {!excelFile && (
+                        <span className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-colors">
+                          Browse Files
+                        </span>
+                      )}
+                    </div>
+                    <input
+                      ref={excelInputRef}
+                      type="file"
+                      accept=".xlsx,.xls"
+                      className="hidden"
+                      onChange={(e) => processExcelFile(e.target.files[0])}
+                    />
+
+                    {/* Column Hint */}
+                    <div className="w-full p-4 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-700">
+                      <p className="text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-2">Expected columns (any order, case-insensitive):</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {['OEM', 'Asset Name', 'Type', 'Model', 'Serial No', 'License', 'Expiry Date', 'Location', 'Status', 'Manual', 'OEM Account 1', 'OEM Account 2', 'Specs', 'Given Date'].map(col => (
+                          <span key={col} className="px-2 py-0.5 bg-slate-200 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300 rounded text-[10px] font-mono">{col}</span>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Step 2: Preview */}
+            {excelStep === 2 && (
+              <div className="flex flex-col overflow-hidden">
+                {/* Step Indicators */}
+                <div className="px-6 pt-5 pb-3 flex items-center gap-2 text-xs text-slate-400 shrink-0">
+                  <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[10px]">1</span> Upload</span>
+                  <span className="w-8 h-px bg-slate-200 dark:bg-zinc-700" />
+                  <span className="flex items-center gap-1 font-semibold text-emerald-600"><span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px]">2</span> Preview</span>
+                  <span className="w-8 h-px bg-slate-200 dark:bg-zinc-700" />
+                  <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[10px]">3</span> Done</span>
+                </div>
+
+                {/* Summary bar */}
+                <div className="px-6 pb-3 flex gap-3 shrink-0">
+                  <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/30 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle className="w-3.5 h-3.5" />
+                    {excelPreview.valid?.length || 0} will be imported
+                  </div>
+                  {(excelPreview.errors?.length > 0) && (
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/30 rounded-lg text-xs font-semibold text-red-700 dark:text-red-400">
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      {excelPreview.errors?.length} skipped (duplicates)
+                    </div>
+                  )}
+                </div>
+
+                {/* Scrollable preview table */}
+                <div className="overflow-auto flex-1 px-6 pb-2" style={{ maxHeight: '340px' }}>
+                  {/* Valid rows */}
+                  {excelPreview.valid?.length > 0 && (
+                    <div className="mb-4">
+                      <p className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Valid Rows</p>
+                      <table className="w-full text-left text-xs border-collapse min-w-[700px]">
+                        <thead>
+                          <tr className="bg-slate-50 dark:bg-zinc-800/50 text-slate-500 border-b border-slate-200 dark:border-zinc-700">
+                            <th className="p-2">Row</th>
+                            <th className="p-2">OEM</th>
+                            <th className="p-2">Asset Name</th>
+                            <th className="p-2">Type</th>
+                            <th className="p-2">Model</th>
+                            <th className="p-2">Serial No</th>
+                            <th className="p-2">License</th>
+                            <th className="p-2">Status</th>
+                            <th className="p-2">Expiry</th>
+                            <th className="p-2">Warnings</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+                          {excelPreview.valid.map((r, i) => (
+                            <tr key={i} className={`${r.warnings?.length > 0 ? 'bg-amber-50/40 dark:bg-amber-950/10' : 'hover:bg-slate-50 dark:hover:bg-zinc-850/20'}`}>
+                              <td className="p-2 text-slate-400 font-mono">{r.row}</td>
+                              <td className="p-2 font-medium text-slate-700 dark:text-zinc-200">{r.data.oem || '—'}</td>
+                              <td className="p-2 text-slate-600 dark:text-zinc-300">{r.data.asset_name || '—'}</td>
+                              <td className="p-2">
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                  r.data.type === 'Software'
+                                    ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/20 dark:text-purple-400'
+                                    : 'bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400'
+                                }`}>{r.data.type}</span>
+                              </td>
+                              <td className="p-2 text-slate-500">{r.data.model_no || '—'}</td>
+                              <td className="p-2 font-mono text-slate-500">{r.data.serial_no || '—'}</td>
+                              <td className="p-2 text-slate-600 dark:text-zinc-300 max-w-[180px] truncate" title={r.data.license_no}>{r.data.license_no || '—'}</td>
+                              <td className="p-2">
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                  r.data.status === 'Active' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-400'
+                                  : r.data.status === 'EOL' ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400'
+                                  : 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
+                                }`}>{r.data.status}</span>
+                              </td>
+                              <td className="p-2 font-mono text-slate-500">{r.data.expiry_date || '—'}</td>
+                              <td className="p-2">
+                                {r.warnings?.length > 0 && (
+
+                                  <span className="text-amber-600 dark:text-amber-400 text-[10px]" title={r.warnings.join('; ')}>⚠ {r.warnings.length} warning{r.warnings.length > 1 ? 's' : ''}</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {/* Skipped / Error rows */}
+                  {excelPreview.errors?.length > 0 && (
+                    <div>
+                      <p className="text-xs font-bold text-red-500 uppercase tracking-wide mb-2">Skipped Rows (duplicates / errors)</p>
+                      <div className="space-y-1.5">
+                        {excelPreview.errors.map((r, i) => (
+                          <div key={i} className="flex items-start gap-2 p-2.5 bg-red-50 dark:bg-red-950/10 border border-red-200 dark:border-red-900/20 rounded-lg text-xs">
+                            <AlertCircle className="w-3.5 h-3.5 text-red-500 mt-0.5 shrink-0" />
+                            <div>
+                              <span className="font-semibold text-red-700 dark:text-red-400">Row {r.row}</span>
+                              {r.data.serial_no && <span className="text-slate-500 ml-1">(S/N: {r.data.serial_no})</span>}
+                              <span className="text-red-600 dark:text-red-400 ml-2">{r.errors.join('; ')}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {excelPreview.valid?.length === 0 && excelPreview.errors?.length === 0 && (
+                    <div className="text-center py-10 text-slate-400 text-sm">No data rows found in the file.</div>
+                  )}
+                </div>
+
+                {/* Footer buttons */}
+                <div className="px-6 py-4 border-t border-slate-150 dark:border-zinc-800 flex justify-between items-center shrink-0">
+                  <button
+                    onClick={() => { setExcelStep(1); setExcelFile(null); }}
+                    className="px-4 py-2 border border-slate-250 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-300 rounded-lg text-sm font-semibold transition-colors"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    onClick={handleExcelConfirm}
+                    disabled={excelImporting || excelPreview.valid?.length === 0}
+                    className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
+                  >
+                    {excelImporting ? (
+                      <><div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" /> Importing…</>
+                    ) : (
+                      <><CheckCircle className="w-4 h-4" /> Confirm Import ({excelPreview.valid?.length || 0} rows)</>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Step 3: Done */}
+            {excelStep === 3 && excelResult && (
+              <div className="p-10 flex flex-col items-center gap-6">
+                {/* Step Indicators */}
+                <div className="flex items-center gap-2 text-xs text-slate-400">
+                  <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[10px]">1</span> Upload</span>
+                  <span className="w-8 h-px bg-slate-200 dark:bg-zinc-700" />
+                  <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[10px]">2</span> Preview</span>
+                  <span className="w-8 h-px bg-slate-200 dark:bg-zinc-700" />
+                  <span className="flex items-center gap-1 font-semibold text-emerald-600"><span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px]">3</span> Done</span>
+                </div>
+                <div className="w-16 h-16 rounded-full bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-center">
+                  <CheckCircle className="w-8 h-8 text-emerald-600" />
+                </div>
+                <div className="text-center">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">Import Complete!</h3>
+                  <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
+                    <span className="font-semibold text-emerald-600">{excelResult.inserted}</span> asset{excelResult.inserted !== 1 ? 's' : ''} imported
+                    {excelResult.skipped > 0 && <>, <span className="font-semibold text-amber-600">{excelResult.skipped}</span> skipped (duplicate serial)</>}.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setShowExcelModal(false)}
+                  className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
+                >
+                  Done
+                </button>
+              </div>
+            )}
+
           </div>
         </div>
       )}

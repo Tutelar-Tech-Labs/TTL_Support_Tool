@@ -1,5 +1,7 @@
 import { db } from "../config/db.js";
 import Worklog from "../models/mongo/Worklog.js";
+import ExcelJS from "exceljs";
+import { uploadExcel } from "../middlewares/uploadMiddleware.js";
 
 const parseDateOnly = (val) => {
   if (!val) return null;
@@ -957,5 +959,477 @@ export const deleteCustomerOemContact = async (req, res) => {
   } catch (error) {
     console.error("Delete OEM contact error:", error);
     res.status(500).json({ message: "Server error deleting OEM contact" });
+  }
+};
+
+
+// --- Excel Date Parser (handles Excel serials, DD/MM/YYYY, ISO, etc.) ---
+const parseExcelDate = (val) => {
+  if (!val && val !== 0) return { value: null, warning: null };
+
+  // Excel date serial number (number type from ExcelJS)
+  if (typeof val === 'number') {
+    try {
+      // Excel epoch starts 1899-12-30
+      const excelEpoch = new Date(1899, 11, 30);
+      const msPerDay = 86400000;
+      const d = new Date(excelEpoch.getTime() + val * msPerDay);
+      if (!isNaN(d.getTime())) return { value: d.toISOString().split('T')[0], warning: null };
+    } catch { /* fall through */ }
+    return { value: null, warning: `Could not parse numeric date value: ${val}` };
+  }
+
+  if (val instanceof Date) {
+    if (!isNaN(val.getTime())) return { value: val.toISOString().split('T')[0], warning: null };
+    return { value: null, warning: 'Invalid Date object' };
+  }
+
+  const str = String(val).trim();
+  if (!str) return { value: null, warning: null };
+
+  // DD/MM/YYYY or DD-MM-YYYY
+  const dmyMatch = str.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+  if (dmyMatch) {
+    const [, d, m, y] = dmyMatch;
+    const date = new Date(`${y}-${m.padStart(2,'0')}-${d.padStart(2,'0')}`);
+    if (!isNaN(date.getTime())) return { value: date.toISOString().split('T')[0], warning: null };
+  }
+
+  // ISO or other standard formats
+  try {
+    const d = new Date(str);
+    if (!isNaN(d.getTime())) return { value: d.toISOString().split('T')[0], warning: null };
+  } catch { /* fall through */ }
+
+  return { value: null, warning: `Unrecognised date format: "${str}"` };
+};
+
+// --- Status Normaliser ---
+const normaliseStatus = (val) => {
+  if (!val) return { value: 'Active', warning: null };
+  const s = String(val).trim().toLowerCase();
+  if (['active', 'yes', 'ok', 'live', 'in use', 'running'].includes(s)) return { value: 'Active', warning: null };
+  if (['eol', 'end of life', 'end-of-life', 'expired', 'discontinued', 'obsolete'].includes(s)) return { value: 'EOL', warning: null };
+  if (['pending license', 'pending', 'unlicensed', 'no license'].includes(s)) return { value: 'pending license', warning: null };
+  // Exact match
+  if (['Active', 'EOL', 'pending license'].includes(val)) return { value: val, warning: null };
+  return { value: 'Active', warning: `Unknown status "${val}" — defaulted to Active` };
+};
+
+// --- Type Normaliser ---
+const normaliseType = (val, defaultType) => {
+  if (!val) return { value: defaultType, warning: null };
+  const s = String(val).trim().toLowerCase();
+  if (['hardware', 'hw', 'device', 'physical'].includes(s)) return { value: 'Hardware', warning: null };
+  if (['software', 'sw', 'license', 'licence', 'app', 'application'].includes(s)) return { value: 'Software', warning: null };
+  return { value: defaultType, warning: `Unknown type "${val}" — defaulted to ${defaultType}` };
+};
+
+// --- Column Alias Map ---
+const COLUMN_ALIASES = {
+  oem:                 ['oem', 'vendor', 'brand', 'manufacturer'],
+  asset_name:          ['asset name', 'asset_name', 'name', 'product name', 'product'],
+  type:                ['type', 'asset type', 'category'],
+  model_no:            ['model', 'model no', 'model_no', 'model number', 'model name'],
+  serial_no:           ['serial', 'serial no', 'serial_no', 'serial number', 's/n', 'sn'],
+  license_no:          ['license', 'license no', 'license_no', 'licenses', 'licence', 'licence no', 'license key', 'license keys'],
+  expiry_date:         ['expiry date', 'expiry_date', 'expiry', 'expiration', 'expiration date', 'end date', 'expire date'],
+  location:            ['location', 'site', 'office', 'place'],
+  status:              ['status', 'state'],
+  manual:              ['manual', 'manual url', 'manual link', 'document'],
+  oem_account_number:  ['oem account 1', 'oem account number', 'oem_account_number', 'oem account', 'account number 1', 'account 1'],
+  oem_account_number_2:['oem account 2', 'oem_account_number_2', 'account number 2', 'account 2', 'secondary account'],
+  specs:               ['specs', 'specifications', 'specs & notes', 'notes', 'description'],
+  given_date:          ['given date', 'given_date', 'assigned date', 'purchase date', 'date purchased', 'date'],
+  asset_type:          ['asset type detail', 'asset_type', 'sub type', 'subtype', 'hw type']
+};
+
+const resolveHeader = (header) => {
+  const h = String(header || '').trim().toLowerCase();
+  for (const [field, aliases] of Object.entries(COLUMN_ALIASES)) {
+    if (aliases.includes(h)) return field;
+  }
+  return null;
+};
+
+// @desc    Parse Excel file and return preview (does NOT write to DB)
+// @route   POST /api/customers/:id/assets/import-excel
+// @access  Private/Admin
+export const importCustomerAssetsFromExcel = async (req, res) => {
+  // Run multer as a Promise inside the controller (multer v2 + express.json() compatibility)
+  await new Promise((resolve, reject) => {
+    uploadExcel.single('file')(req, res, (err) => {
+      if (err) reject(err);
+      else resolve();
+    });
+  }).catch((err) => {
+    return res.status(400).json({ message: err.message || 'File upload error' });
+  });
+
+  // If multer already sent a response (error), stop here
+  if (res.headersSent) return;
+
+  try {
+    const { id } = req.params;
+    const defaultType = req.body?.assetType || 'Hardware'; // 'Hardware' or 'Software'
+
+    if (!req.file) {
+      return res.status(400).json({ message: 'No file uploaded' });
+    }
+
+
+
+    // Parse workbook from buffer
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(req.file.buffer);
+    const worksheet = workbook.worksheets[0];
+
+    if (!worksheet) {
+      return res.status(400).json({ message: 'Excel file has no worksheets' });
+    }
+
+    // Build header → field map from row 1
+    const headerRow = worksheet.getRow(1);
+    const colMap = {}; // colIndex -> fieldName
+    headerRow.eachCell((cell, colNumber) => {
+      const field = resolveHeader(cell.value);
+      if (field) colMap[colNumber] = field;
+    });
+
+    const resolvedFields = Object.values(colMap);
+    const hasOem = resolvedFields.includes('oem');
+    const hasName = resolvedFields.includes('asset_name');
+    const hasSerialOrLicense = resolvedFields.includes('serial_no') || resolvedFields.includes('license_no');
+
+    if (!hasOem || !hasName || !hasSerialOrLicense) {
+      return res.status(400).json({ 
+        message: 'Invalid Excel format. The file must contain standard columns: "OEM", "Asset Name", and "Serial Number" or "Licenses".' 
+      });
+    }
+
+    const validRows = [];
+    const errorRows = [];
+
+    worksheet.eachRow((row, rowNumber) => {
+      if (rowNumber === 1) return; // skip header
+
+      // Check if entire row is empty
+      const allEmpty = row.values.slice(1).every(v => v === null || v === undefined || String(v).trim() === '');
+      if (allEmpty) return;
+
+      const mapped = {};
+      row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        const field = colMap[colNumber];
+        if (field) {
+          mapped[field] = cell.value;
+        }
+      });
+
+      const warnings = [];
+      const rowErrors = [];
+
+      // Normalise type
+      const typeResult = normaliseType(mapped.type, defaultType);
+      if (typeResult.warning) warnings.push(typeResult.warning);
+      mapped.type = typeResult.value;
+
+      // Normalise status
+      const statusResult = normaliseStatus(mapped.status);
+      if (statusResult.warning) warnings.push(statusResult.warning);
+      mapped.status = statusResult.value;
+
+      // Normalise expiry_date
+      const expiryResult = parseExcelDate(mapped.expiry_date);
+      if (expiryResult.warning) warnings.push(expiryResult.warning);
+      mapped.expiry_date = expiryResult.value;
+
+      // Normalise given_date
+      const givenResult = parseExcelDate(mapped.given_date);
+      if (givenResult.warning) warnings.push(givenResult.warning);
+      mapped.given_date = givenResult.value || new Date().toISOString().split('T')[0];
+
+
+
+      // Stringify cell values (ExcelJS may return objects for rich text, etc.)
+      for (const key of Object.keys(mapped)) {
+        if (mapped[key] !== null && typeof mapped[key] === 'object' && !(mapped[key] instanceof Date)) {
+          mapped[key] = mapped[key].text || mapped[key].result || String(mapped[key]);
+        }
+        if (mapped[key] !== null && mapped[key] !== undefined) {
+          mapped[key] = String(mapped[key]).trim() || null;
+        }
+      }
+
+      // Split comma-separated license_no into multiple rows (one DB row per license)
+      const rawLicense = mapped.license_no || null;
+      const licenses = rawLicense
+        ? rawLicense.split(',').map(l => l.trim()).filter(Boolean)
+        : [null]; // no license — still create one row
+
+      for (const singleLicense of licenses) {
+        const rowData = { ...mapped, license_no: singleLicense };
+
+        if (rowErrors.length > 0) {
+          errorRows.push({ row: rowNumber, data: rowData, errors: rowErrors, warnings });
+        } else {
+          validRows.push({ row: rowNumber, data: rowData, warnings });
+        }
+      }
+    }); // end worksheet.eachRow
+
+    res.json({
+      status: 'preview',
+      headers: Object.values(colMap),
+      valid: validRows,
+      errors: errorRows,
+      totalParsed: validRows.length + errorRows.length
+    });
+
+  } catch (error) {
+    console.error('Import Excel parse error:', error);
+    res.status(500).json({ message: 'Server error parsing Excel file' });
+  }
+};
+
+// @desc    Confirm and bulk-insert parsed rows into customer_assets
+// @route   POST /api/customers/:id/assets/import-excel/confirm
+// @access  Private/Admin
+export const confirmCustomerAssetImport = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { rows } = req.body; // Array of row.data objects from the preview step
+
+    if (!rows || rows.length === 0) {
+      return res.status(400).json({ message: 'No rows to import' });
+    }
+
+    const toInsert = [];
+
+    for (const row of rows) {
+      toInsert.push([
+        id,
+        row.oem || null,
+        row.asset_name || null,
+        row.type || 'Hardware',
+        row.model_no || null,
+        row.serial_no || null,
+        row.license_no || null,
+        row.expiry_date || null,
+        row.location || null,
+        row.status || 'Active',
+        row.manual || null,
+        row.oem_account_number || null,
+        row.oem_account_number_2 || null,
+        row.specs || null,
+        row.given_date || new Date().toISOString().split('T')[0],
+        row.asset_type || null
+      ]);
+    }
+
+    if (toInsert.length === 0) {
+      return res.json({ status: 'success', inserted: 0, skipped: 0 });
+    }
+
+    await db.query(
+      `INSERT INTO customer_assets 
+        (customer_id, oem, asset_name, type, model_no, serial_no, license_no, 
+         expiry_date, location, status, manual, oem_account_number, 
+         oem_account_number_2, specs, given_date, asset_type) 
+       VALUES ?`,
+      [toInsert]
+    );
+
+    res.json({ status: 'success', inserted: toInsert.length, skipped: 0 });
+  } catch (error) {
+    console.error('Confirm asset import error:', error);
+    res.status(500).json({ message: 'Server error inserting assets' });
+  }
+};
+
+// @desc    Download Excel template for importing client assets
+// @route   GET /api/customers/assets/template
+// @access  Private/Admin
+export const downloadExcelTemplate = async (req, res) => {
+  try {
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Asset Template');
+
+    // Define column headers matching COLUMN_ALIASES mapping
+    worksheet.columns = [
+      { header: 'OEM', key: 'oem', width: 20 },
+      { header: 'Asset Name', key: 'asset_name', width: 25 },
+      { header: 'Type', key: 'type', width: 15 },
+      { header: 'Model', key: 'model_no', width: 20 },
+      { header: 'Serial Number', key: 'serial_no', width: 25 },
+      { header: 'Licenses', key: 'license_no', width: 30 },
+      { header: 'Expiry Date', key: 'expiry_date', width: 18 },
+      { header: 'Location', key: 'location', width: 20 },
+      { header: 'Status', key: 'status', width: 15 },
+      { header: 'Manual', key: 'manual', width: 30 },
+      { header: 'OEM Account 1', key: 'oem_account_number', width: 20 },
+      { header: 'OEM Account 2', key: 'oem_account_number_2', width: 20 },
+      { header: 'Specs & Notes', key: 'specs', width: 35 }
+    ];
+
+    // Style the header row (bold, indigo background, white text)
+    const headerRow = worksheet.getRow(1);
+    headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    headerRow.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF4F46E5' } // Indigo color
+    };
+    headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+    headerRow.height = 25;
+
+    // Add sample rows (one Hardware, one Software)
+    worksheet.addRow({
+      oem: 'Palo Alto Networks',
+      asset_name: 'HQ-Firewall-A',
+      type: 'Hardware',
+      model_no: 'PA-440',
+      serial_no: '021201115520',
+      license_no: 'Advanced Threat Prevention, DNS Security',
+      expiry_date: '2028-10-27',
+      location: 'Chennai HQ',
+      status: 'Active',
+      manual: 'https://docs.paloaltonetworks.com',
+      oem_account_number: '123456789',
+      oem_account_number_2: '987654321',
+      specs: 'Primary internet gateway firewall.'
+    });
+
+    worksheet.addRow({
+      oem: 'Microsoft',
+      asset_name: 'M365 Business Premium',
+      type: 'Software',
+      model_no: 'M365-BP',
+      serial_no: 'MS-LIC-98765',
+      license_no: '50 User Licenses',
+      expiry_date: '2027-12-31',
+      location: 'Global',
+      status: 'Active',
+      manual: 'https://admin.microsoft.com',
+      oem_account_number: 'MS-ACC-001',
+      oem_account_number_2: '',
+      specs: 'User subscription licenses.'
+    });
+
+    // Format date column as date format in Excel
+    worksheet.getColumn('expiry_date').numFmt = 'yyyy-mm-dd';
+
+    // Set headers for download
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename=client_assets_template.xlsx'
+    );
+
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (error) {
+    console.error('Error generating template:', error);
+    res.status(500).json({ message: 'Failed to generate template' });
+  }
+};
+
+// @desc    Export customer assets to Excel file with standard headers
+// @route   GET /api/customers/:id/assets/export
+// @access  Private/Admin
+export const exportCustomerAssets = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // 1. Fetch customer details
+    const [customerRows] = await db.query("SELECT name FROM customers WHERE id = ?", [id]);
+    if (customerRows.length === 0) {
+      return res.status(404).json({ message: "Customer not found" });
+    }
+    const customerName = customerRows[0].name.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+
+    // 2. Fetch all customer assets
+    const [assets] = await db.query(
+      "SELECT * FROM customer_assets WHERE customer_id = ? ORDER BY type ASC, oem ASC", 
+      [id]
+    );
+
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Assets');
+
+    // Define column headers matching standard import columns
+    worksheet.columns = [
+      { header: 'OEM', key: 'oem', width: 20 },
+      { header: 'Asset Name', key: 'asset_name', width: 25 },
+      { header: 'Type', key: 'type', width: 15 },
+      { header: 'Model', key: 'model_no', width: 20 },
+      { header: 'Serial Number', key: 'serial_no', width: 25 },
+      { header: 'Licenses', key: 'license_no', width: 30 },
+      { header: 'Expiry Date', key: 'expiry_date', width: 18 },
+      { header: 'Location', key: 'location', width: 20 },
+      { header: 'Status', key: 'status', width: 15 },
+      { header: 'Manual', key: 'manual', width: 30 },
+      { header: 'OEM Account 1', key: 'oem_account_number', width: 20 },
+      { header: 'OEM Account 2', key: 'oem_account_number_2', width: 20 },
+      { header: 'Specs & Notes', key: 'specs', width: 35 }
+    ];
+
+    // Style the header row (bold, indigo background, white text)
+    const headerRow = worksheet.getRow(1);
+    headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    headerRow.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF4F46E5' } // Indigo color
+    };
+    headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+    headerRow.height = 25;
+
+    // Fill data rows
+    for (const asset of assets) {
+      let expiryStr = '';
+      if (asset.expiry_date) {
+        const d = new Date(asset.expiry_date);
+        if (!isNaN(d.getTime())) {
+          expiryStr = d.toISOString().split('T')[0];
+        }
+      }
+      worksheet.addRow({
+        oem: asset.oem || '',
+        asset_name: asset.asset_name || '',
+        type: asset.type || 'Hardware',
+        model_no: asset.model_no || '',
+        serial_no: asset.serial_no || '',
+        license_no: asset.license_no || '',
+        expiry_date: expiryStr,
+        location: asset.location || '',
+        status: asset.status || 'Active',
+        manual: asset.manual || '',
+        oem_account_number: asset.oem_account_number || '',
+        oem_account_number_2: asset.oem_account_number_2 || '',
+        specs: asset.specs || ''
+      });
+    }
+
+    // Format date column in Excel
+    worksheet.getColumn('expiry_date').numFmt = 'yyyy-mm-dd';
+
+    // Set headers for download
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename=${customerName}_assets.xlsx`
+    );
+
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (error) {
+    console.error('Error exporting customer assets:', error);
+    res.status(500).json({ message: 'Failed to export customer assets' });
   }
 };

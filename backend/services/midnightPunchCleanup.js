@@ -18,8 +18,12 @@ const closeAllOpenPunches = async () => {
   try {
     const today = getISTDateString();
 
+    // Calculate yesterday's date string
+    const istYesterday = new Date(new Date().getTime() + 5.5 * 60 * 60 * 1000);
+    istYesterday.setDate(istYesterday.getDate() - 1);
+    const yesterday = istYesterday.toISOString().split('T')[0];
+
     // Find all punch records that are still open (punched in but NOT today)
-    // This catches any record from previous days that was never punched out
     const openPunches = await PunchClock.find({
       punchOut: null,
       missedPunchOut: { $ne: true },
@@ -31,16 +35,25 @@ const closeAllOpenPunches = async () => {
       return;
     }
 
-    console.log(`[Midnight Cleanup] Found ${openPunches.length} unclosed punch record(s). Closing them...`);
-
+    let closedCount = 0;
     for (const punch of openPunches) {
+      // If the punch is from exactly yesterday, only close if open > 16 hours
+      if (punch.date === yesterday) {
+        const elapsedMs = new Date() - new Date(punch.punchIn);
+        const sixteenHoursMs = 16 * 60 * 60 * 1000;
+        if (elapsedMs <= sixteenHoursMs) {
+          continue; // Skip closing, still active/reasonable shift window
+        }
+      }
+
       punch.punchOut = null; // Keep punchOut as null to indicate "not punched out"
       punch.totalMinutes = 0; // 0 hours for the day
       punch.missedPunchOut = true; // Flag to indicate missed punch out
       await punch.save();
+      closedCount++;
     }
 
-    console.log(`[Midnight Cleanup] Successfully processed ${openPunches.length} missed punch-out record(s).`);
+    console.log(`[Midnight Cleanup] Checked ${openPunches.length} open punches. Auto-closed ${closedCount} stale punch-out record(s).`);
   } catch (error) {
     console.error('[Midnight Cleanup] Error closing open punches:', error);
   }

@@ -550,6 +550,8 @@ export default function TicketDetailsView() {
     const now = new Date().toISOString();
     const eventMsg = targetStatus === 'Pending with Palo Alto TAC'
       ? 'Status changed to Pending with Palo Alto TAC'
+      : targetStatus === 'Pending from Customer'
+      ? 'Status changed to Pending from Customer'
       : 'Status changed to Open';
 
     const newTimeline = [
@@ -592,6 +594,8 @@ export default function TicketDetailsView() {
         toast.success(
           targetStatus === 'Pending with Palo Alto TAC'
             ? 'Status set to Pending with Palo Alto TAC'
+            : targetStatus === 'Pending from Customer'
+            ? 'Status set to Pending from Customer'
             : 'Ticket re-opened successfully'
         );
       } else {
@@ -600,7 +604,7 @@ export default function TicketDetailsView() {
         fetchTicketDetails();
       }
     } catch (e) {
-      console.error('Error updating TAC status:', e);
+      console.error('Error updating status:', e);
       toast.error('Error updating ticket status');
       fetchTicketDetails();
     }
@@ -1684,23 +1688,35 @@ export default function TicketDetailsView() {
               )}
 
               {ticket.status !== 'Closed' && (
-                ticket.status === 'Pending with Palo Alto TAC' ? (
-                  <button
-                    onClick={() => handlePendingTACStatus('Open')}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium shadow-md transition-all active:scale-95"
-                  >
-                    <ArrowRightCircle className="w-4 h-4" />
-                    Set Back to Open
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => handlePendingTACStatus('Pending with Palo Alto TAC')}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 text-sm font-medium shadow-md transition-all active:scale-95"
-                  >
-                    <Clock className="w-4 h-4" />
-                    Pending with Palo Alto TAC
-                  </button>
-                )
+                <>
+                  {(ticket.status === 'Pending with Palo Alto TAC' || ticket.status === 'Pending from Customer') && (
+                    <button
+                      onClick={() => handlePendingTACStatus('Open')}
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium shadow-md transition-all active:scale-95"
+                    >
+                      <ArrowRightCircle className="w-4 h-4" />
+                      Set Back to Open
+                    </button>
+                  )}
+                  {ticket.status !== 'Pending with Palo Alto TAC' && (
+                    <button
+                      onClick={() => handlePendingTACStatus('Pending with Palo Alto TAC')}
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 text-sm font-medium shadow-md transition-all active:scale-95"
+                    >
+                      <Clock className="w-4 h-4" />
+                      Pending with Palo Alto TAC
+                    </button>
+                  )}
+                  {ticket.status !== 'Pending from Customer' && (
+                    <button
+                      onClick={() => handlePendingTACStatus('Pending from Customer')}
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-medium shadow-md transition-all active:scale-95"
+                    >
+                      <Clock className="w-4 h-4" />
+                      Pending from Customer
+                    </button>
+                  )}
+                </>
               )}
               <button
                 onClick={() => setShowResolveModal(true)}

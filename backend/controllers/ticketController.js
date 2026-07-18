@@ -370,12 +370,23 @@ export const getTicketById = async (req, res) => {
     // so we must parse them as UTC (append 'Z') to avoid local-time misinterpretation.
     const toISOSafe = (val) => {
       if (!val) return null;
-      if (val instanceof Date) return val.toISOString();
-      const s = String(val).trim();
-      // If already ISO format with timezone, parse directly
-      if (s.includes('T')) return new Date(s).toISOString();
-      // MySQL DATETIME format "YYYY-MM-DD HH:MM:SS" — treat as IST (+05:30)
-      return new Date(s.replace(' ', 'T') + '+05:30').toISOString();
+      try {
+        let d;
+        if (val instanceof Date) {
+          d = val;
+        } else {
+          const s = String(val).trim();
+          if (s.includes('T')) {
+            d = new Date(s);
+          } else {
+            d = new Date(s.replace(' ', 'T') + '+05:30');
+          }
+        }
+        if (isNaN(d.getTime())) return null;
+        return d.toISOString();
+      } catch {
+        return null;
+      }
     };
     ticket.open_date = toISOSafe(ticket.open_date);
     ticket.close_date = toISOSafe(ticket.close_date);

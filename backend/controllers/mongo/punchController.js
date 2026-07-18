@@ -109,18 +109,41 @@ export const getTodayPunch = async (req, res, next) => {
   try {
     const today = getISTDateString();
 
-    // First: auto-close any stale open punches from previous days
-    const stalePunches = await PunchClock.find({
+    // Calculate yesterday's date string
+    const istYesterday = getISTDate();
+    istYesterday.setDate(istYesterday.getDate() - 1);
+    const yesterday = istYesterday.toISOString().split('T')[0];
+
+    // 1. Auto-close punches older than yesterday
+    const olderStalePunches = await PunchClock.find({
       userId: req.mongoUser._id,
       punchOut: null,
       missedPunchOut: { $ne: true },
-      date: { $lt: today },
+      date: { $lt: yesterday },
     });
 
-    for (const stale of stalePunches) {
+    for (const stale of olderStalePunches) {
       stale.totalMinutes = 0;
       stale.missedPunchOut = true;
       await stale.save();
+    }
+
+    // 2. Auto-close yesterday's punch only if it has been open for more than 16 hours
+    const yesterdayPunch = await PunchClock.findOne({
+      userId: req.mongoUser._id,
+      punchOut: null,
+      missedPunchOut: { $ne: true },
+      date: yesterday,
+    });
+
+    if (yesterdayPunch) {
+      const elapsedMs = new Date() - new Date(yesterdayPunch.punchIn);
+      const sixteenHoursMs = 16 * 60 * 60 * 1000;
+      if (elapsedMs > sixteenHoursMs) {
+        yesterdayPunch.totalMinutes = 0;
+        yesterdayPunch.missedPunchOut = true;
+        await yesterdayPunch.save();
+      }
     }
 
     const punch = await PunchClock.findOne({ userId: req.mongoUser._id, date: today });
