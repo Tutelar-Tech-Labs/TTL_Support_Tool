@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ChevronRight, ChevronLeft, X, Loader2, Send,
-  Trash2, Check, AlertCircle, Link2
+  Trash2, Check, AlertCircle, Link2, Pencil
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -206,6 +206,7 @@ export default function WorkItemDetailPage() {
   const [states, setStates]       = useState([]);
   const [members, setMembers]     = useState([]);
   const [labels, setLabels]       = useState([]);
+  const [cycles, setCycles]       = useState([]);
   const [comments, setComments]   = useState([]);
   const [activity, setActivity]   = useState([]);
   const [loading, setLoading]     = useState(true);
@@ -227,11 +228,12 @@ export default function WorkItemDetailPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [iss, stList, mems, lbls, cmts, acts] = await Promise.all([
+      const [iss, stList, mems, lbls, cycList, cmts, acts] = await Promise.all([
         pmApi.getIssue(wsId, pid, iid),
         pmApi.listStates(wsId, pid),
         pmApi.listProjectMembers(wsId, pid),
         pmApi.listLabels(wsId, pid),
+        pmApi.listCycles(wsId, pid),
         pmApi.getComments(wsId, pid, iid),
         pmApi.getIssueActivity(wsId, pid, iid)
       ]);
@@ -241,6 +243,7 @@ export default function WorkItemDetailPage() {
       setStates(stList);
       setMembers(mems);
       setLabels(lbls);
+      setCycles(cycList);
       setComments(cmts);
       setActivity(acts);
     } catch (err) {
@@ -300,6 +303,27 @@ export default function WorkItemDetailPage() {
         if (m) setItem(prev => ({ ...prev, assignees: [...(prev.assignees || []), { id: m.user_id, name: m.name, email: m.email }] }));
       }
     } catch (err) { toast.error(err.message || "Failed"); }
+  };
+
+  // ── Cycle picker ─────────────────────────────────────────────────────────
+  const changeCycle = async (newCycleId) => {
+    const currentCycle = item?.cycles?.[0];
+    try {
+      setSaving(true);
+      if (currentCycle) {
+        await pmApi.removeWorkItemFromCycle(wsId, pid, currentCycle.id, iid);
+      }
+      if (newCycleId) {
+        await pmApi.addWorkItemToCycle(wsId, pid, newCycleId, iid);
+      }
+      const nextCycle = newCycleId ? cycles.find(c => c.id === Number(newCycleId)) : null;
+      setItem(prev => ({ ...prev, cycles: nextCycle ? [{ id: nextCycle.id, name: nextCycle.name, status: nextCycle.status }] : [] }));
+      toast.success("Saved");
+    } catch (err) {
+      toast.error(err.message || "Failed to update cycle");
+    } finally {
+      setSaving(false);
+    }
   };
 
   // ── Comment submit ───────────────────────────────────────────────────────
@@ -409,7 +433,18 @@ export default function WorkItemDetailPage() {
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Description</span>
-                  {isEditingDesc && (
+                  {!isEditingDesc ? (
+                    <button
+                      onClick={() => {
+                        setDescHtml(item?.description_html || item?.description || "");
+                        setIsEditingDesc(true);
+                      }}
+                      className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5 text-slate-700 dark:text-slate-300 transition shadow-sm"
+                    >
+                      <Pencil className="w-3 h-3 text-slate-400" />
+                      <span>Edit Description</span>
+                    </button>
+                  ) : (
                     <div className="flex gap-1">
                       <button
                         onClick={saveDescription}
@@ -439,17 +474,14 @@ export default function WorkItemDetailPage() {
                   />
                 ) : (
                   <div
-                    onClick={() => {
-                      setDescHtml(item?.description_html || item?.description || "");
-                      setIsEditingDesc(true);
-                    }}
-                    className="prose prose-sm dark:prose-invert max-w-none px-4 py-3 min-h-[60px] rounded-xl border border-dashed border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.02] cursor-pointer transition text-sm text-slate-800 dark:text-slate-200 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2 [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:my-2 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:mt-4 [&_h1]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h3]:text-lg [&_h3]:font-bold [&_h3]:mt-2 [&_h3]:mb-1"
+                    className="prose prose-sm dark:prose-invert max-w-none px-4 py-3 min-h-[60px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/20 dark:bg-white/[0.01] text-sm text-slate-800 dark:text-slate-200 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2 [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:my-2 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:mt-4 [&_h1]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h3]:text-lg [&_h3]:font-bold [&_h3]:mt-2 [&_h3]:mb-1"
                     dangerouslySetInnerHTML={{
-                      __html: item?.description_html || item?.description || '<p class="text-slate-400 dark:text-slate-500 italic">No description. Click to add description…</p>'
+                      __html: item?.description_html || item?.description || '<p class="text-slate-400 dark:text-slate-500 italic">No description. Click Edit Description to add.</p>'
                     }}
                   />
                 )}
               </div>
+
 
               {/* Tabs: Comments | Activity */}
               <div>
@@ -541,6 +573,28 @@ export default function WorkItemDetailPage() {
               >
                 {Object.entries(PRIORITY).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </select>
+            </MetaPill>
+
+            {/* Cycle */}
+            <MetaPill label="Cycle">
+              <select
+                value={item.cycles?.[0]?.id || ""}
+                onChange={e => changeCycle(e.target.value || null)}
+                className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+              >
+                <option value="">No cycle</option>
+                {cycles.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </MetaPill>
+
+            {/* Start date */}
+            <MetaPill label="Start Date">
+              <input
+                type="date"
+                value={item.start_date ? item.start_date.substring(0, 10) : ""}
+                onChange={e => patch({ start_date: e.target.value || null })}
+                className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+              />
             </MetaPill>
 
             {/* Due date */}
