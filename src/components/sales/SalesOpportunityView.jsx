@@ -804,9 +804,9 @@ export default function SalesOpportunityView() {
                 <select name="technical_owner" value={header.technical_owner} onChange={handleHeaderChange} className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg bg-white">
                   <option value="">Select Technical Owner</option>
                   <option value="Unassigned">Unassigned</option>
-                  <option value="John Doe">Ram Balaji</option>
-                  {/* <option value="Jane Smith">Jane Smith</option>
-                  <option value="Mike Johnson">Mike Johnson</option> */}
+                  {users.map(u => (
+                    <option key={u.id} value={u.name}>{u.name}</option>
+                  ))}
                 </select>
               </div>
 

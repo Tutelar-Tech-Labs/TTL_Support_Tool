@@ -21,7 +21,8 @@ export const createOpportunity = async (req, res) => {
       // Initial stage data might be passed (e.g. stage1 info)
       stage_data,
       next_item, dependency, due_date,
-      next_actions
+      next_actions,
+      notes, activity
     } = req.body;
 
     const connection = await db.getConnection();
@@ -36,8 +37,9 @@ export const createOpportunity = async (req, res) => {
           opportunity_name, customer_name, customer_address, customer_contact_person, customer_email,
           ttl_sales_name, ttl_contact_number, ttl_email, technical_owner,
           product, oem, oem_contact, oem_details, distributor_name, distributor_contact, distributor_contact_person, distributor_email,
-          current_stage, stage_status, created_by, next_item, dependency, due_date
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'In Progress', ?, ?, ?, ?)`,
+          current_stage, stage_status, created_by, next_item, dependency, due_date,
+          notes, activity
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'In Progress', ?, ?, ?, ?, ?, ?)`,
         [
           opportunity_name, customer_name, customer_address, customer_contact_person, customer_email,
           ttl_sales_name, ttl_contact_number, ttl_email, technical_owner,
@@ -45,7 +47,9 @@ export const createOpportunity = async (req, res) => {
           created_by,
           firstAction.next_item || null,
           firstAction.dependency || null,
-          firstAction.due_date === "" ? null : (firstAction.due_date || null)
+          firstAction.due_date === "" ? null : (firstAction.due_date || null),
+          notes || null,
+          activity || 'Technical'
         ]
       );
 
@@ -201,7 +205,8 @@ export const updateOpportunity = async (req, res) => {
       ttl_sales_name, ttl_contact_number, ttl_email, technical_owner,
       product, oem, oem_contact, oem_details, distributor_name, distributor_contact, distributor_contact_person, distributor_email,
       next_item, dependency, due_date,
-      next_actions
+      next_actions,
+      notes, activity
     } = req.body;
 
     const connection = await db.getConnection();
@@ -219,6 +224,7 @@ export const updateOpportunity = async (req, res) => {
         ttl_sales_name, ttl_contact_number, ttl_email, technical_owner,
         product, oem, oem_contact, oem_details, distributor_name, distributor_contact, distributor_contact_person, distributor_email,
         current_stage, stage_status,
+        notes, activity,
         next_item: firstAction.next_item === "" ? null : (firstAction.next_item || null),
         dependency: firstAction.dependency === "" ? null : (firstAction.dependency || null),
         due_date: firstAction.due_date === "" ? null : (firstAction.due_date || null)
@@ -461,3 +467,168 @@ export const deleteOpportunity = async (req, res) => {
     res.status(500).json({ message: "Server error deleting opportunity" });
   }
 };
+
+// ─── Sales Activity Log ───────────────────────────────────────────────────────
+
+// @desc    Get all activity log entries for a given opportunity (+ customer contacts for dropdown)
+// @route   GET /api/sales/:id/activity-log
+export const getActivityLog = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Fetch log entries joined with user names
+    const [logs] = await db.query(
+      `SELECT l.*,
+              se.name AS sales_engineer_name,
+              te.name AS technical_engineer_name
+       FROM sales_activity_log l
+       LEFT JOIN users se ON se.id = l.sales_engineer_id
+       LEFT JOIN users te ON te.id = l.technical_engineer_id
+       WHERE l.opportunity_id = ?
+       ORDER BY l.activity_date DESC, l.id DESC`,
+      [id]
+    );
+
+    // Fetch customer contacts for the dropdown (via opportunity's customer_name → customers → customer_contacts)
+    const [oppRows] = await db.query(
+      "SELECT customer_name FROM sales_opportunities WHERE id = ?",
+      [id]
+    );
+    let contacts = [];
+    if (oppRows.length > 0) {
+      const custName = oppRows[0].customer_name;
+      const [custRows] = await db.query(
+        "SELECT id FROM customers WHERE name = ? LIMIT 1",
+        [custName]
+      );
+      if (custRows.length > 0) {
+        const [cc] = await db.query(
+          "SELECT id, contact_name, designation, phone, email FROM customer_contacts WHERE customer_id = ? ORDER BY is_primary DESC, contact_name ASC",
+          [custRows[0].id]
+        );
+        contacts = cc;
+      }
+    }
+
+    res.json({ logs, contacts });
+  } catch (error) {
+    console.error("Get activity log error:", error);
+    res.status(500).json({ message: "Server error fetching activity log" });
+  }
+};
+
+// @desc    Add a new activity log entry
+// @route   POST /api/sales/:id/activity-log
+export const addActivityLog = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      activity_date, sales_engineer_id, technical_engineer_id,
+      customer_person, notes, stage, activity
+    } = req.body;
+
+    if (!activity_date) {
+      return res.status(400).json({ message: "activity_date is required" });
+    }
+
+    const [result] = await db.query(
+      `INSERT INTO sales_activity_log
+        (opportunity_id, activity_date, sales_engineer_id, technical_engineer_id,
+         customer_person, notes, stage, activity, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        activity_date,
+        sales_engineer_id || null,
+        technical_engineer_id || null,
+        customer_person || null,
+        notes || null,
+        stage || null,
+        activity || null,
+        req.user?.id || null
+      ]
+    );
+
+    const [rows] = await db.query(
+      `SELECT l.*, se.name AS sales_engineer_name, te.name AS technical_engineer_name
+       FROM sales_activity_log l
+       LEFT JOIN users se ON se.id = l.sales_engineer_id
+       LEFT JOIN users te ON te.id = l.technical_engineer_id
+       WHERE l.id = ?`,
+      [result.insertId]
+    );
+
+    res.status(201).json({ message: "Activity log entry added", log: rows[0] });
+  } catch (error) {
+    console.error("Add activity log error:", error);
+    res.status(500).json({ message: "Server error adding activity log entry" });
+  }
+};
+
+// @desc    Update an activity log entry
+// @route   PUT /api/sales/:id/activity-log/:logId
+export const updateActivityLog = async (req, res) => {
+  try {
+    const { id, logId } = req.params;
+    const {
+      activity_date, sales_engineer_id, technical_engineer_id,
+      customer_person, notes, stage, activity
+    } = req.body;
+
+    const [result] = await db.query(
+      `UPDATE sales_activity_log
+       SET activity_date = ?, sales_engineer_id = ?, technical_engineer_id = ?,
+           customer_person = ?, notes = ?, stage = ?, activity = ?
+       WHERE id = ? AND opportunity_id = ?`,
+      [
+        activity_date,
+        sales_engineer_id || null,
+        technical_engineer_id || null,
+        customer_person || null,
+        notes || null,
+        stage || null,
+        activity || null,
+        logId,
+        id
+      ]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: "Log entry not found" });
+    }
+
+    const [rows] = await db.query(
+      `SELECT l.*, se.name AS sales_engineer_name, te.name AS technical_engineer_name
+       FROM sales_activity_log l
+       LEFT JOIN users se ON se.id = l.sales_engineer_id
+       LEFT JOIN users te ON te.id = l.technical_engineer_id
+       WHERE l.id = ?`,
+      [logId]
+    );
+
+    res.json({ message: "Activity log entry updated", log: rows[0] });
+  } catch (error) {
+    console.error("Update activity log error:", error);
+    res.status(500).json({ message: "Server error updating activity log entry" });
+  }
+};
+
+// @desc    Delete an activity log entry
+// @route   DELETE /api/sales/:id/activity-log/:logId
+export const deleteActivityLog = async (req, res) => {
+  try {
+    const { id, logId } = req.params;
+    const [result] = await db.query(
+      "DELETE FROM sales_activity_log WHERE id = ? AND opportunity_id = ?",
+      [logId, id]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: "Log entry not found" });
+    }
+    res.json({ message: "Activity log entry deleted" });
+  } catch (error) {
+    console.error("Delete activity log error:", error);
+    res.status(500).json({ message: "Server error deleting activity log entry" });
+  }
+};
+

@@ -1,16 +1,16 @@
 import { useState, useEffect } from "react";
 import toast from 'react-hot-toast';
-import { 
-  Plus, 
-  Search, 
-  UserPlus, 
-  Trash2, 
-  User, 
-  Mail, 
-  Phone, 
-  Laptop, 
-  MousePointer2, 
-  Monitor, 
+import {
+  Plus,
+  Search,
+  UserPlus,
+  Trash2,
+  User,
+  Mail,
+  Phone,
+  Laptop,
+  MousePointer2,
+  Monitor,
   Smartphone,
   CheckCircle2,
   Clock,
@@ -114,7 +114,7 @@ export default function EmployeeManagement() {
       const token = localStorage.getItem("token");
       const response = await fetch(`${API_URL}/api/auth/signup`, {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
@@ -147,7 +147,7 @@ export default function EmployeeManagement() {
       const token = localStorage.getItem("token");
       const response = await fetch(`${API_URL}/api/assets`, {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
@@ -174,7 +174,7 @@ export default function EmployeeManagement() {
       const token = localStorage.getItem("token");
       const response = await fetch(`${API_URL}/api/assets/${assetId}`, {
         method: 'PUT',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
@@ -193,7 +193,7 @@ export default function EmployeeManagement() {
     }
   };
 
-  const filteredEmployees = employees.filter(e => 
+  const filteredEmployees = employees.filter(e =>
     e.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     e.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
     e.role.toLowerCase().includes(searchTerm.toLowerCase())
@@ -267,11 +267,11 @@ export default function EmployeeManagement() {
                       </div>
                     </div>
                   </div>
-                  <button 
+                  <button
                     onClick={() => {
-                        setSelectedEmployee(emp);
-                        setIsAssetModalOpen(true);
-                        fetchUserAssets(emp.id);
+                      setSelectedEmployee(emp);
+                      setIsAssetModalOpen(true);
+                      fetchUserAssets(emp.id);
                     }}
                     className="p-2 bg-slate-100 dark:bg-slate-800 group-hover:bg-primary-600 text-slate-500 dark:text-slate-400 group-hover:text-white rounded-lg transition-all"
                     title="Manage Assets"
@@ -300,97 +300,97 @@ export default function EmployeeManagement() {
       {isRegModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/40 dark:bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md shadow-2xl animate-in zoom-in-95 duration-200 overflow-hidden">
-             <div className="flex items-center justify-between p-6 border-b border-slate-200 dark:border-slate-800 bg-primary-600/5">
-                <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <UserPlus className="w-6 h-6 text-primary-500" />
-                  Register Employee
-                </h2>
-                <button 
-                    onClick={() => setIsRegModalOpen(false)}
-                    className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
-                >
-                    <X className="w-5 h-5" />
-                </button>
-             </div>
-             <form onSubmit={handleRegister} className="p-6 space-y-4">
-                <div className="space-y-4">
-                    <div>
-                        <label className="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1.5">Full Name</label>
-                        <input
-                            required
-                            type="text"
-                            placeholder="John Doe"
-                            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-slate-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none transition-all"
-                            value={regData.name}
-                            onChange={(e) => setRegData({...regData, name: e.target.value})}
-                        />
-                    </div>
-                    <div>
-                        <label className="block text-sm font-medium text-slate-400 mb-1.5">Email Address</label>
-                        <input
-                            required
-                            type="email"
-                            placeholder="john@company.com"
-                            className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:ring-2 focus:ring-primary-500 outline-none transition-all"
-                            value={regData.email}
-                            onChange={(e) => setRegData({...regData, email: e.target.value})}
-                        />
-                    </div>
-                    <div>
-                        <label className="block text-sm font-medium text-slate-400 mb-1.5">Phone Number</label>
-                        <input
-                            required
-                            type="tel"
-                            placeholder="10-digit number"
-                            className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:ring-2 focus:ring-primary-500 outline-none transition-all"
-                            value={regData.phone}
-                            onChange={(e) => setRegData({...regData, phone: e.target.value})}
-                        />
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-slate-400 mb-1.5">Password</label>
-                            <input
-                                required
-                                type="password"
-                                placeholder="••••••••"
-                                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:ring-2 focus:ring-primary-500 outline-none transition-all"
-                                value={regData.password}
-                                onChange={(e) => setRegData({...regData, password: e.target.value})}
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-slate-400 mb-1.5">Confirm</label>
-                            <input
-                                required
-                                type="password"
-                                placeholder="••••••••"
-                                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:ring-2 focus:ring-primary-500 outline-none transition-all"
-                                value={regData.confirmPassword}
-                                onChange={(e) => setRegData({...regData, confirmPassword: e.target.value})}
-                            />
-                        </div>
-                    </div>
-                    <div>
-                        <label className="block text-sm font-medium text-slate-400 mb-1.5">System Role</label>
-                        <select
-                            className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:ring-2 focus:ring-primary-500 outline-none transition-all cursor-pointer"
-                            value={regData.role}
-                            onChange={(e) => setRegData({...regData, role: e.target.value})}
-                        >
-                            <option value="engineer">Engineer</option>
-                            <option value="sales">Sales</option>
-                            <option value="admin">Admin</option>
-                        </select>
-                    </div>
+            <div className="flex items-center justify-between p-6 border-b border-slate-200 dark:border-slate-800 bg-primary-600/5">
+              <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <UserPlus className="w-6 h-6 text-primary-500" />
+                Register Employee
+              </h2>
+              <button
+                onClick={() => setIsRegModalOpen(false)}
+                className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleRegister} className="p-6 space-y-4">
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1.5">Full Name</label>
+                  <input
+                    required
+                    type="text"
+                    placeholder="John Doe"
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-slate-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none transition-all"
+                    value={regData.name}
+                    onChange={(e) => setRegData({ ...regData, name: e.target.value })}
+                  />
                 </div>
-                <button
-                    type="submit"
-                    className="w-full bg-primary-600 text-white py-3 rounded-xl hover:bg-primary-700 shadow-lg shadow-primary-900/20 font-bold mt-6 transition-all"
-                >
-                    Create Employee Account
-                </button>
-             </form>
+                <div>
+                  <label className="block text-sm font-medium text-slate-400 mb-1.5">Email Address</label>
+                  <input
+                    required
+                    type="email"
+                    placeholder="john@tutelartechlabs.com"
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:ring-2 focus:ring-primary-500 outline-none transition-all"
+                    value={regData.email}
+                    onChange={(e) => setRegData({ ...regData, email: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-400 mb-1.5">Phone Number</label>
+                  <input
+                    required
+                    type="tel"
+                    placeholder="10-digit number"
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:ring-2 focus:ring-primary-500 outline-none transition-all"
+                    value={regData.phone}
+                    onChange={(e) => setRegData({ ...regData, phone: e.target.value })}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-400 mb-1.5">Password</label>
+                    <input
+                      required
+                      type="password"
+                      placeholder="••••••••"
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:ring-2 focus:ring-primary-500 outline-none transition-all"
+                      value={regData.password}
+                      onChange={(e) => setRegData({ ...regData, password: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-400 mb-1.5">Confirm</label>
+                    <input
+                      required
+                      type="password"
+                      placeholder="••••••••"
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:ring-2 focus:ring-primary-500 outline-none transition-all"
+                      value={regData.confirmPassword}
+                      onChange={(e) => setRegData({ ...regData, confirmPassword: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-400 mb-1.5">System Role</label>
+                  <select
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:ring-2 focus:ring-primary-500 outline-none transition-all cursor-pointer"
+                    value={regData.role}
+                    onChange={(e) => setRegData({ ...regData, role: e.target.value })}
+                  >
+                    <option value="engineer">Engineer</option>
+                    <option value="sales">Sales</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+              </div>
+              <button
+                type="submit"
+                className="w-full bg-primary-600 text-white py-3 rounded-xl hover:bg-primary-700 shadow-lg shadow-primary-900/20 font-bold mt-6 transition-all"
+              >
+                Create Employee Account
+              </button>
+            </form>
           </div>
         </div>
       )}
@@ -401,152 +401,152 @@ export default function EmployeeManagement() {
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-4xl shadow-2xl animate-in zoom-in-95 duration-200 overflow-hidden flex flex-col md:flex-row h-[85vh] max-h-[800px]">
             {/* Left: Assign Form */}
             <div className="w-full md:w-80 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 p-6 bg-slate-50 dark:bg-slate-900/50">
-                <div className="flex items-center gap-3 mb-6">
-                    <div className="w-10 h-10 rounded-full bg-primary-600/20 flex items-center justify-center text-primary-500 font-bold">
-                        {selectedEmployee.name.charAt(0)}
-                    </div>
-                    <div>
-                        <h4 className="font-bold text-slate-900 dark:text-white text-sm">{selectedEmployee.name}</h4>
-                        <p className="text-xs text-slate-500">Asset Assignment</p>
-                    </div>
+              <div className="flex items-center gap-3 mb-6">
+                <div className="w-10 h-10 rounded-full bg-primary-600/20 flex items-center justify-center text-primary-500 font-bold">
+                  {selectedEmployee.name.charAt(0)}
                 </div>
+                <div>
+                  <h4 className="font-bold text-slate-900 dark:text-white text-sm">{selectedEmployee.name}</h4>
+                  <p className="text-xs text-slate-500">Asset Assignment</p>
+                </div>
+              </div>
 
-                <form onSubmit={handleAddAsset} className="space-y-4">
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-500 uppercase mb-1.5">Asset Type</label>
-                        <select
-                            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none"
-                            value={assetData.asset_type}
-                            onChange={(e) => setAssetData({...assetData, asset_type: e.target.value})}
-                        >
-                            <option value="Laptop">Laptop</option>
-                            <option value="Mouse">Mouse</option>
-                            <option value="Monitor">Monitor</option>
-                            <option value="Mobile">Mobile</option>
-                            <option value="Keyboard">Keyboard</option>
-                            <option value="Other">Other Asset</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-500 uppercase mb-1.5">Model / Details</label>
-                        <input
-                            type="text"
-                            placeholder="e.g. Dell Latitude 5420"
-                            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none"
-                            value={assetData.model_no}
-                            onChange={(e) => setAssetData({...assetData, model_no: e.target.value})}
-                        />
-                    </div>
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-500 uppercase mb-1.5">Serial No</label>
-                        <input
-                            type="text"
-                            placeholder="S/N: ABC-12345"
-                            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none"
-                            value={assetData.serial_no}
-                            onChange={(e) => setAssetData({...assetData, serial_no: e.target.value})}
-                        />
-                    </div>
-                    <div>
-                        <label className="block text-xs font-semibold text-slate-500 uppercase mb-1.5">Assigned Date</label>
-                        <input
-                            type="date"
-                            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none"
-                            value={assetData.given_date}
-                            onChange={(e) => setAssetData({...assetData, given_date: e.target.value})}
-                        />
-                    </div>
-                    <button
-                        type="submit"
-                        className="w-full bg-primary-600 text-white py-2 rounded-lg hover:bg-primary-700 font-bold transition-all flex items-center justify-center gap-2 mt-2"
-                    >
-                        <Plus className="w-4 h-4" />
-                        Assign Asset
-                    </button>
-                </form>
+              <form onSubmit={handleAddAsset} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase mb-1.5">Asset Type</label>
+                  <select
+                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                    value={assetData.asset_type}
+                    onChange={(e) => setAssetData({ ...assetData, asset_type: e.target.value })}
+                  >
+                    <option value="Laptop">Laptop</option>
+                    <option value="Mouse">Mouse</option>
+                    <option value="Monitor">Monitor</option>
+                    <option value="Mobile">Mobile</option>
+                    <option value="Keyboard">Keyboard</option>
+                    <option value="Other">Other Asset</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase mb-1.5">Model / Details</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Dell Latitude 5420"
+                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                    value={assetData.model_no}
+                    onChange={(e) => setAssetData({ ...assetData, model_no: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase mb-1.5">Serial No</label>
+                  <input
+                    type="text"
+                    placeholder="S/N: ABC-12345"
+                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                    value={assetData.serial_no}
+                    onChange={(e) => setAssetData({ ...assetData, serial_no: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase mb-1.5">Assigned Date</label>
+                  <input
+                    type="date"
+                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                    value={assetData.given_date}
+                    onChange={(e) => setAssetData({ ...assetData, given_date: e.target.value })}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full bg-primary-600 text-white py-2 rounded-lg hover:bg-primary-700 font-bold transition-all flex items-center justify-center gap-2 mt-2"
+                >
+                  <Plus className="w-4 h-4" />
+                  Assign Asset
+                </button>
+              </form>
             </div>
 
             {/* Right: Asset List */}
             <div className="flex-1 flex flex-col min-w-0">
-                <div className="flex items-center justify-between p-6 border-b border-slate-200 dark:border-slate-800">
-                    <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                        <History className="w-5 h-5 text-primary-500" />
-                        Asset History
-                    </h3>
-                    <button 
-                        onClick={() => setIsAssetModalOpen(false)}
-                        className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors"
-                    >
-                        <X className="w-5 h-5" />
-                    </button>
-                </div>
-                
-                <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
-                    {assetsLoading ? (
-                        <div className="flex flex-col items-center justify-center h-full opacity-50">
-                            <Clock className="w-8 h-8 animate-spin mb-2" />
-                            <p>Loading asset history...</p>
-                        </div>
-                    ) : assets.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center h-full text-slate-500 text-center px-10">
-                            <div className="w-16 h-16 bg-slate-800 rounded-full flex items-center justify-center mb-4">
-                                <AlertCircle className="w-8 h-8 text-slate-700" />
+              <div className="flex items-center justify-between p-6 border-b border-slate-200 dark:border-slate-800">
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <History className="w-5 h-5 text-primary-500" />
+                  Asset History
+                </h3>
+                <button
+                  onClick={() => setIsAssetModalOpen(false)}
+                  className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
+                {assetsLoading ? (
+                  <div className="flex flex-col items-center justify-center h-full opacity-50">
+                    <Clock className="w-8 h-8 animate-spin mb-2" />
+                    <p>Loading asset history...</p>
+                  </div>
+                ) : assets.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-full text-slate-500 text-center px-10">
+                    <div className="w-16 h-16 bg-slate-800 rounded-full flex items-center justify-center mb-4">
+                      <AlertCircle className="w-8 h-8 text-slate-700" />
+                    </div>
+                    <h4 className="font-bold text-slate-400 mb-1">No assets assigned</h4>
+                    <p className="text-sm">This employee doesn't have any hardware records yet.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {assets.map((asset) => (
+                      <div key={asset.id} className={`p-4 rounded-xl border transition-all ${asset.status === 'returned' ? 'bg-slate-900 border-slate-800 grayscale' : 'bg-slate-800/40 border-primary-500/20 shadow-lg shadow-primary-500/5'}`}>
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex items-start gap-4">
+                            <div className={`p-3 rounded-lg ${asset.status === 'returned' ? 'bg-slate-700 text-slate-500' : 'bg-primary-600/10 text-primary-500'}`}>
+                              {getAssetIcon(asset.asset_type)}
                             </div>
-                            <h4 className="font-bold text-slate-400 mb-1">No assets assigned</h4>
-                            <p className="text-sm">This employee doesn't have any hardware records yet.</p>
+                            <div>
+                              <h4 className="font-bold text-white mb-0.5">{asset.asset_type}</h4>
+                              <p className="text-sm text-slate-400 font-medium">{asset.model_no || 'Standard Model'}</p>
+                              <div className="flex items-center gap-3 mt-2 text-xs">
+                                <span className="text-slate-500">SN: <span className="text-slate-300 font-mono">{asset.serial_no || 'N/A'}</span></span>
+                                <span className="text-slate-500">•</span>
+                                <span className="text-slate-500">Given: <span className="text-slate-300">{new Date(asset.given_date).toLocaleDateString()}</span></span>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            {asset.status === 'assigned' ? (
+                              <div className="flex flex-col items-end gap-2">
+                                <span className="px-2 py-1 bg-green-500/10 text-green-500 text-[10px] font-bold uppercase tracking-wider rounded border border-green-500/20 flex items-center gap-1">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  Currently Assigned
+                                </span>
+                                <button
+                                  onClick={() => handleReturnAsset(asset.id)}
+                                  className="text-xs font-semibold text-primary-400 hover:text-primary-300"
+                                >
+                                  Mark as Returned
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex flex-col items-end gap-1">
+                                <span className="px-2 py-1 bg-slate-800 text-slate-500 text-[10px] font-bold uppercase tracking-wider rounded border border-slate-700">
+                                  Returned
+                                </span>
+                                {asset.return_date && (
+                                  <span className="text-[10px] text-slate-500 italic">
+                                    on {new Date(asset.return_date).toLocaleDateString()}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
-                    ) : (
-                        <div className="space-y-4">
-                            {assets.map((asset) => (
-                                <div key={asset.id} className={`p-4 rounded-xl border transition-all ${asset.status === 'returned' ? 'bg-slate-900 border-slate-800 grayscale' : 'bg-slate-800/40 border-primary-500/20 shadow-lg shadow-primary-500/5'}`}>
-                                    <div className="flex items-start justify-between gap-4">
-                                        <div className="flex items-start gap-4">
-                                            <div className={`p-3 rounded-lg ${asset.status === 'returned' ? 'bg-slate-700 text-slate-500' : 'bg-primary-600/10 text-primary-500'}`}>
-                                                {getAssetIcon(asset.asset_type)}
-                                            </div>
-                                            <div>
-                                                <h4 className="font-bold text-white mb-0.5">{asset.asset_type}</h4>
-                                                <p className="text-sm text-slate-400 font-medium">{asset.model_no || 'Standard Model'}</p>
-                                                <div className="flex items-center gap-3 mt-2 text-xs">
-                                                    <span className="text-slate-500">SN: <span className="text-slate-300 font-mono">{asset.serial_no || 'N/A'}</span></span>
-                                                    <span className="text-slate-500">•</span>
-                                                    <span className="text-slate-500">Given: <span className="text-slate-300">{new Date(asset.given_date).toLocaleDateString()}</span></span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div className="text-right">
-                                            {asset.status === 'assigned' ? (
-                                                <div className="flex flex-col items-end gap-2">
-                                                    <span className="px-2 py-1 bg-green-500/10 text-green-500 text-[10px] font-bold uppercase tracking-wider rounded border border-green-500/20 flex items-center gap-1">
-                                                        <CheckCircle2 className="w-3 h-3" />
-                                                        Currently Assigned
-                                                    </span>
-                                                    <button 
-                                                        onClick={() => handleReturnAsset(asset.id)}
-                                                        className="text-xs font-semibold text-primary-400 hover:text-primary-300"
-                                                    >
-                                                        Mark as Returned
-                                                    </button>
-                                                </div>
-                                            ) : (
-                                                <div className="flex flex-col items-end gap-1">
-                                                    <span className="px-2 py-1 bg-slate-800 text-slate-500 text-[10px] font-bold uppercase tracking-wider rounded border border-slate-700">
-                                                        Returned
-                                                    </span>
-                                                    {asset.return_date && (
-                                                        <span className="text-[10px] text-slate-500 italic">
-                                                            on {new Date(asset.return_date).toLocaleDateString()}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
