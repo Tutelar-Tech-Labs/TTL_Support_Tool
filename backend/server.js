@@ -80,13 +80,13 @@ app.use("/api", mongoRoutes); // Mount attendance routes
 app.use("/api/pm", pmRoutes); // Project Management module
 
 
-// Fallback for SPA: Redirect all non-API/non-static routes to index.html
-app.get("*", (req, res) => {
-  if (req.path.startsWith('/api')) {
-    return res.status(404).send("API route not found");
-  }
-  res.sendFile(path.join(__dirname, '../dist/index.html'));
-});
+// // Fallback for SPA: Redirect all non-API/non-static routes to index.html
+// app.get("*", (req, res) => {
+//   if (req.path.startsWith('/api')) {
+//     return res.status(404).send("API route not found");
+//   }
+//   res.sendFile(path.join(__dirname, '../dist/index.html'));
+// });
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
