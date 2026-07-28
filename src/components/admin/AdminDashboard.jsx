@@ -92,6 +92,8 @@ export default function AdminDashboard() {
     sessionStorage.setItem('admin_searchTicketId', searchTicketId);
   }, [filterCustomer, filterProduct, filterEngineer, filterStatus, excludeStatus, filterStartDate, filterEndDate, searchTicketId]);
 
+  const [registeredCustomers, setRegisteredCustomers] = useState([]);
+
   useEffect(() => {
     const role = localStorage.getItem("userRole");
     const email = localStorage.getItem("userEmail");
@@ -105,13 +107,20 @@ export default function AdminDashboard() {
       try {
         const token = localStorage.getItem('token');
         const authHeaders = { 'Authorization': `Bearer ${token}` };
-        const [ticketsRes, approvalsRes] = await Promise.all([
-          fetch(`${import.meta.env.VITE_API_URL}/api/tickets/dashboard`, { headers: authHeaders }),
-          fetch(`${import.meta.env.VITE_API_URL}/api/approvals`)
+        const apiUrl = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
+        const [ticketsRes, approvalsRes, custRes] = await Promise.all([
+          fetch(`${apiUrl}/api/tickets/dashboard`, { headers: authHeaders }),
+          fetch(`${apiUrl}/api/approvals`),
+          fetch(`${apiUrl}/api/customers`, { headers: authHeaders })
         ]);
 
         const ticketsData = await ticketsRes.json();
         const approvalsData = await approvalsRes.json();
+        if (custRes.ok) {
+          const custData = await custRes.json();
+          const list = Array.isArray(custData) ? custData : (custData.customers || []);
+          setRegisteredCustomers(list.map(c => c.name));
+        }
 
         // Fetch Reimbursements if superadmin
         if (isSuperAdmin(localStorage.getItem("userEmail"))) {
@@ -250,7 +259,7 @@ export default function AdminDashboard() {
   const isSuperAdminUser = userEmail && superAdminEmails.includes(userEmail);
 
   // Filter Logic
-  const uniqueCustomers = ['All', ...getUniqueFilterValues(tickets.map(t => t.customer))];
+  const uniqueCustomers = ['All', ...getUniqueFilterValues([...registeredCustomers, ...tickets.map(t => t.customer)])];
   const uniqueProducts = ['All', ...getUniqueFilterValues(tickets.map(t => t.product))];
   const uniqueEngineers = ['All', ...getUniqueFilterValues(tickets.map(t => t.assigned_engineer))];
   const uniqueStatuses = ['All', 'Open', 'In Progress', 'Pending from Customer', 'Pending with Palo Alto TAC', 'Closed'];

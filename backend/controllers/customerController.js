@@ -424,39 +424,71 @@ export const getCustomerDetails = async (req, res) => {
       opp.next_actions = actions;
     }
 
+    // Fetch customer tickets
+    const cleanCustomerName = customer.name ? customer.name.trim() : '';
+    const [customerTickets] = await db.query(
+      "SELECT id, ticket_number, issue_subject, status FROM tickets WHERE customer_id = ? OR TRIM(customer_name) = ? OR customer_name LIKE ? ORDER BY id DESC",
+      [id, cleanCustomerName, `%${cleanCustomerName}%`]
+    );
+
     // Fetch employee utilization from MongoDB Worklogs
     let employeeUtilization = [];
     try {
       const today = new Date();
-      const startOfMonthStr = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0];
-      const endOfMonthStr = new Date(today.getFullYear(), today.getMonth() + 1, 0).toISOString().split('T')[0];
-      
-      const logs = await Worklog.find({
-        customerName: customer.name
-      }).populate('userId', 'fullName');
+      const yr = today.getFullYear();
+      const mo = today.getMonth();
+      const startOfMonthStr = `${yr}-${String(mo + 1).padStart(2, '0')}-01`;
+      const lastDayNum = new Date(yr, mo + 1, 0).getDate();
+      const endOfMonthStr = `${yr}-${String(mo + 1).padStart(2, '0')}-${String(lastDayNum).padStart(2, '0')}`;
 
-      const userMap = {};
-      logs.forEach(log => {
-        const userId = log.userId?._id?.toString() || 'unknown';
-        const userName = log.userId?.fullName || 'Unknown Engineer';
-        if (!userMap[userId]) {
-          userMap[userId] = {
-            engineer: userName,
-            hoursThisMonth: 0,
-            lastActivity: null
-          };
+      const ticketRefs = customerTickets
+        .flatMap(t => [t.ticket_number, t.id ? String(t.id) : null])
+        .filter(Boolean);
+
+      // 2. Build MongoDB query for customerName (case-insensitive regex) OR ticketId in ticketRefs
+      const mongoOrQuery = [];
+      if (cleanCustomerName) {
+        const escapedName = cleanCustomerName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        mongoOrQuery.push({ customerName: new RegExp(escapedName, 'i') });
+
+        const nameParts = cleanCustomerName.split(/\s+/);
+        if (nameParts.length > 1 && nameParts[0].length >= 3) {
+          mongoOrQuery.push({ customerName: new RegExp(nameParts[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') });
         }
+      }
+
+      if (ticketRefs.length > 0) {
+        mongoOrQuery.push({ ticketId: { $in: ticketRefs } });
+      }
+
+      if (mongoOrQuery.length > 0) {
+        const logs = await Worklog.find({
+          $or: mongoOrQuery
+        }).populate('userId', 'fullName');
+
+        const userMap = {};
+        logs.forEach(log => {
+          const userId = log.userId?._id?.toString() || 'unknown';
+          const userName = log.userId?.fullName || 'Unknown Engineer';
+          if (!userMap[userId]) {
+            userMap[userId] = {
+              engineer: userName,
+              hoursThisMonth: 0,
+              lastActivity: null
+            };
+          }
+          
+          if (log.date >= startOfMonthStr && log.date <= endOfMonthStr) {
+            userMap[userId].hoursThisMonth += (log.durationMinutes || 0) / 60;
+          }
+          
+          if (!userMap[userId].lastActivity || log.date > userMap[userId].lastActivity) {
+            userMap[userId].lastActivity = log.date;
+          }
+        });
         
-        if (log.date >= startOfMonthStr && log.date <= endOfMonthStr) {
-          userMap[userId].hoursThisMonth += (log.durationMinutes || 0) / 60;
-        }
-        
-        if (!userMap[userId].lastActivity || log.date > userMap[userId].lastActivity) {
-          userMap[userId].lastActivity = log.date;
-        }
-      });
-      
-      employeeUtilization = Object.values(userMap);
+        employeeUtilization = Object.values(userMap);
+      }
     } catch (mongoErr) {
       console.error("Error fetching employee utilization from MongoDB:", mongoErr);
     }
@@ -479,6 +511,7 @@ export const getCustomerDetails = async (req, res) => {
         assets,
         oemContacts,
         opportunities,
+        tickets: customerTickets,
         employeeUtilization
       },
       customTechCategories
@@ -673,13 +706,13 @@ export const createCustomerMom = async (req, res) => {
   const connection = await db.getConnection();
   try {
     const { id } = req.params;
-    const { meeting_title, meeting_date, participants, discussion, ai_summary, internal_notes, actionItems } = req.body;
+    const { meeting_title, meeting_date, participants, discussion, ai_summary, internal_notes, opportunity_name, ticket_number, actionItems } = req.body;
 
     await connection.beginTransaction();
 
     const [momResult] = await connection.query(
-      "INSERT INTO customer_moms (customer_id, meeting_title, meeting_date, participants, discussion, ai_summary, internal_notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      [id, meeting_title, parseDateOnly(meeting_date), participants || null, discussion || null, ai_summary || null, internal_notes || null]
+      "INSERT INTO customer_moms (customer_id, meeting_title, meeting_date, participants, discussion, ai_summary, internal_notes, opportunity_name, ticket_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [id, meeting_title, parseDateOnly(meeting_date), participants || null, discussion || null, ai_summary || null, internal_notes || null, opportunity_name || null, ticket_number || null]
     );
     const momId = momResult.insertId;
 
@@ -728,10 +761,10 @@ export const deleteCustomerMom = async (req, res) => {
 export const updateCustomerMom = async (req, res) => {
   try {
     const { id, momId } = req.params;
-    const { meeting_title, meeting_date, participants, discussion, ai_summary, internal_notes } = req.body;
+    const { meeting_title, meeting_date, participants, discussion, ai_summary, internal_notes, opportunity_name, ticket_number } = req.body;
     await db.query(
       `UPDATE customer_moms 
-       SET meeting_title = ?, meeting_date = ?, participants = ?, discussion = ?, ai_summary = ?, internal_notes = ? 
+       SET meeting_title = ?, meeting_date = ?, participants = ?, discussion = ?, ai_summary = ?, internal_notes = ?, opportunity_name = ?, ticket_number = ? 
        WHERE id = ? AND customer_id = ?`,
       [
         meeting_title,
@@ -740,6 +773,8 @@ export const updateCustomerMom = async (req, res) => {
         discussion || null,
         ai_summary || null,
         internal_notes || null,
+        opportunity_name || null,
+        ticket_number || null,
         momId,
         id
       ]

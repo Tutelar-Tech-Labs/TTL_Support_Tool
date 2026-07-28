@@ -6,7 +6,7 @@ import {
   Plus, Trash2, Edit, Save, Search, ArrowLeft, Calendar, Mail,
   Phone, Briefcase, MapPin, Globe, CheckCircle2, AlertTriangle,
   FileText, Shield, HardDrive, Info, FileSpreadsheet, Upload,
-  X, CheckCircle, AlertCircle, Download
+  X, CheckCircle, AlertCircle, Download, Ticket
 } from "lucide-react";
 import EngineerLayout from "../../components/common/EngineerLayout";
 
@@ -103,6 +103,8 @@ export default function CustomerDetailDashboard() {
     participants: "",
     discussion: "",
     internal_notes: "",
+    opportunity_name: "",
+    ticket_number: "",
     actionItems: []
   });
   const [newActionItem, setNewActionItem] = useState({
@@ -777,6 +779,8 @@ export default function CustomerDetailDashboard() {
           participants: "",
           discussion: "",
           internal_notes: "",
+          opportunity_name: "",
+          ticket_number: "",
           actionItems: []
         });
         fetchCustomerDetails();
@@ -1987,6 +1991,20 @@ export default function CustomerDetailDashboard() {
                           <div>
                             <h3 className="font-bold text-slate-900 dark:text-white">{mom.meeting_title}</h3>
                             <p className="text-xs text-slate-450 mt-0.5">Participants: {mom.participants || "N/A"}</p>
+                            {(mom.opportunity_name || mom.ticket_number) && (
+                              <div className="flex flex-wrap gap-2 mt-1.5">
+                                {mom.opportunity_name && (
+                                  <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-semibold text-[11px] border border-indigo-200 dark:border-indigo-800 flex items-center gap-1">
+                                    <Briefcase className="w-3 h-3 text-indigo-500" /> Opp: {mom.opportunity_name}
+                                  </span>
+                                )}
+                                {mom.ticket_number && (
+                                  <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 font-semibold text-[11px] border border-sky-200 dark:border-sky-800 flex items-center gap-1">
+                                    <Ticket className="w-3 h-3 text-sky-500" /> Ticket: {mom.ticket_number}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
                           <span className="text-xs text-slate-450 font-mono flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {new Date(mom.meeting_date).toLocaleDateString()}</span>
                         </div>
@@ -2505,6 +2523,41 @@ export default function CustomerDetailDashboard() {
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Internal Notes</label>
                 <textarea rows={2} className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900 resize-none" placeholder="Confidential/Internal observations..." value={momForm.internal_notes} onChange={e => setMomForm({ ...momForm, internal_notes: e.target.value })} />
+              </div>
+
+              {/* Link Sales Opportunity & Technical Ticket */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Sales Opportunity / Activity</label>
+                  <select
+                    className="w-full px-3 py-2 border rounded-lg text-xs bg-white dark:bg-zinc-900 text-slate-800 dark:text-slate-200"
+                    value={momForm.opportunity_name || ""}
+                    onChange={e => setMomForm({ ...momForm, opportunity_name: e.target.value })}
+                  >
+                    <option value="">-- Select Opportunity (Optional) --</option>
+                    {customer?.opportunities?.map((opp) => (
+                      <option key={opp.id} value={opp.opportunity_name}>
+                        {opp.opportunity_name} (Stage {opp.current_stage})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Technical Ticket Number</label>
+                  <select
+                    className="w-full px-3 py-2 border rounded-lg text-xs bg-white dark:bg-zinc-900 text-slate-800 dark:text-slate-200"
+                    value={momForm.ticket_number || ""}
+                    onChange={e => setMomForm({ ...momForm, ticket_number: e.target.value })}
+                  >
+                    <option value="">-- Select Ticket Number (Optional) --</option>
+                    {customer?.tickets?.map((t) => (
+                      <option key={t.id || t.ticket_number} value={t.ticket_number}>
+                        {t.ticket_number} - {t.issue_subject || 'Support Ticket'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               {/* Add Action Items in MOM */}

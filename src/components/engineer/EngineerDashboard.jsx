@@ -80,6 +80,8 @@ export default function EngineerDashboard() {
     sessionStorage.setItem('eng_searchTicketId', searchTicketId);
   }, [filterCustomer, filterProduct, filterStatus, excludeStatus, filterStartDate, filterEndDate, searchTicketId]);
 
+  const [registeredCustomers, setRegisteredCustomers] = useState([]);
+
   useEffect(() => {
     const fetchTickets = async () => {
       try {
@@ -117,8 +119,26 @@ export default function EngineerDashboard() {
       }
     };
 
+    const fetchCustomers = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        const apiUrl = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
+        const res = await fetch(`${apiUrl}/api/customers`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const list = Array.isArray(data) ? data : (data.customers || []);
+          setRegisteredCustomers(list.map(c => c.name));
+        }
+      } catch (err) {
+        console.error("Error fetching customers:", err);
+      }
+    };
+
     fetchTickets();
     fetchApprovals();
+    fetchCustomers();
   }, []);
 
   const handleRequestAccess = async (ticketId) => {
@@ -179,9 +199,9 @@ export default function EngineerDashboard() {
   const myTickets = tickets.filter(t => t.assignedEngineer === userName);
   const otherTickets = tickets.filter(t => t.assignedEngineer !== userName);
 
-  // Unique lists for filter dropdowns (from my tickets)
-  const uniqueCustomers = ['All', ...getUniqueFilterValues(myTickets.map(t => t.customer))];
-  const uniqueProducts = ['All', ...getUniqueFilterValues(myTickets.map(t => t.product))];
+  // Unique lists for filter dropdowns (combining registered & ticket customers)
+  const uniqueCustomers = ['All', ...getUniqueFilterValues([...registeredCustomers, ...tickets.map(t => t.customer)])];
+  const uniqueProducts = ['All', ...getUniqueFilterValues(tickets.map(t => t.product))];
   const uniqueStatuses = ['All', 'Open', 'In Progress', 'Pending from Customer', 'Pending with Palo Alto TAC', 'Closed'];
 
   // Apply filter to my tickets

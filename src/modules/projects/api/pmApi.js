@@ -189,6 +189,11 @@ export const pmApi = {
       method: "DELETE", headers: getHeaders(),
     }).then(handleResponse),
 
+  searchTickets: (q) =>
+    fetch(`${API_URL}/api/pm/tickets/search?q=${encodeURIComponent(q)}`, {
+      headers: getHeaders(),
+    }).then(handleResponse),
+
   // Notifications
   getNotifications: (unread_only = false) =>
     fetch(`${API_URL}/api/pm/notifications${unread_only ? "?unread_only=true" : ""}`, { headers: getHeaders() }).then(handleResponse),

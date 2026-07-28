@@ -722,9 +722,9 @@ export default function SalesOpportunityView() {
                   <select
                     name="customer_name"
                     value={Array.from(new Set([
-                      ...customers.map(c => c.name),
-                      'Collabera', 'Flipkart', 'FreshWorks', 'Groww', 'Hexaware', 'Hexaware Projects', 'Movate', 'MPL', 'Quest', 'Swiggy', 'Vishwa Samudra'
-                    ])).includes(header.customer_name) ? header.customer_name : (header.customer_name ? 'Others' : '')}
+                      ...customers.map(c => c.name ? c.name.trim() : ''),
+                      'Collabera', 'Flipkart', 'FreshWorks', 'Groww', 'Hexaware', 'Hexaware Projects', 'Movate', 'MPL', 'Quest Global', 'Swiggy', 'Vishwa Samudra'
+                    ])).filter(Boolean).includes(header.customer_name?.trim()) ? header.customer_name?.trim() : (header.customer_name ? 'Others' : '')}
                     onChange={(e) => {
                       if (e.target.value === 'Others') {
                         handleHeaderChange({ target: { name: 'customer_name', value: 'Others' } });
@@ -736,18 +736,18 @@ export default function SalesOpportunityView() {
                   >
                     <option value="">Select Customer</option>
                     {Array.from(new Set([
-                      ...customers.map(c => c.name),
-                      'Collabera', 'Flipkart', 'FreshWorks', 'Groww', 'Hexaware', 'Hexaware Projects', 'Movate', 'MPL', 'Quest', 'Swiggy', 'Vishwa Samudra'
-                    ])).sort((a, b) => a.localeCompare(b)).map(name => (
+                      ...customers.map(c => c.name ? c.name.trim() : ''),
+                      'Collabera', 'Flipkart', 'FreshWorks', 'Groww', 'Hexaware', 'Hexaware Projects', 'Movate', 'MPL', 'Quest Global', 'Swiggy', 'Vishwa Samudra'
+                    ])).filter(Boolean).sort((a, b) => a.localeCompare(b)).map(name => (
                       <option key={name} value={name}>{name}</option>
                     ))}
                     <option value="Others">Others</option>
                   </select>
                   
                   {(!Array.from(new Set([
-                    ...customers.map(c => c.name),
-                    'Collabera', 'Flipkart', 'FreshWorks', 'Groww', 'Hexaware', 'Hexaware Projects', 'Movate', 'MPL', 'Quest', 'Swiggy', 'Vishwa Samudra'
-                  ])).includes(header.customer_name) || header.customer_name === 'Others') && (
+                    ...customers.map(c => c.name ? c.name.trim() : ''),
+                    'Collabera', 'Flipkart', 'FreshWorks', 'Groww', 'Hexaware', 'Hexaware Projects', 'Movate', 'MPL', 'Quest Global', 'Swiggy', 'Vishwa Samudra'
+                  ])).filter(Boolean).includes(header.customer_name?.trim()) || header.customer_name === 'Others') && (
                     <input 
                       name="customer_name" 
                       placeholder="Enter customer name" 
@@ -921,12 +921,19 @@ export default function SalesOpportunityView() {
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
                           <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Dependency</label>
-                          <input
-                            placeholder="Enter dependency"
+                          <select
                             value={act.dependency || ''}
                             onChange={(e) => handleNextActionChange(index, 'dependency', e.target.value)}
-                            className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm"
-                          />
+                            className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all text-sm bg-white"
+                          >
+                            <option value="">Select Employee Dependency</option>
+                            {users.map(u => (
+                              <option key={u.id} value={u.name}>{u.name}</option>
+                            ))}
+                            {act.dependency && !users.some(u => u.name === act.dependency) && (
+                              <option value={act.dependency}>{act.dependency}</option>
+                            )}
+                          </select>
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Due Date</label>

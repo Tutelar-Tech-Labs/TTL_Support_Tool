@@ -50,19 +50,19 @@ export default function App() {
         <Route path="/" element={<LoginPage />} />
         
         <Route path="/admin/customers" element={
-          <ProtectedRoute roles={['admin']}>
+          <ProtectedRoute roles={['admin', 'engineer']}>
             <CustomerDashboard />
           </ProtectedRoute>
         } />
         
         <Route path="/admin/customers/manage" element={
-          <ProtectedRoute roles={['admin']}>
+          <ProtectedRoute roles={['admin', 'engineer']}>
             <CustomerManagement />
           </ProtectedRoute>
         } />
 
         <Route path="/admin/customers/:id" element={
-          <ProtectedRoute roles={['admin']}>
+          <ProtectedRoute roles={['admin', 'engineer']}>
             <CustomerDetailDashboard />
           </ProtectedRoute>
         } />

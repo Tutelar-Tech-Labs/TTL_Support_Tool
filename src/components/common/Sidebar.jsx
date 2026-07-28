@@ -123,7 +123,7 @@ export default function Sidebar({ userRole = 'engineer', currentPage, onNavigate
       icon: Building2,
       label: 'Customer Management',
       page: 'admin/customers',
-      roles: ['admin']
+      roles: ['admin', 'engineer']
     },
     {
       icon: Users,

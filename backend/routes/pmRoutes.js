@@ -47,6 +47,7 @@ import {
   getTicketLinks,
   addTicketLink,
   removeTicketLink,
+  searchTickets,
   getNotifications,
   markNotificationRead,
   markAllNotificationsRead,
@@ -127,6 +128,7 @@ router.patch(`${ISSUE_BASE}/:iid/comments/:cid`,                  updateComment)
 router.delete(`${ISSUE_BASE}/:iid/comments/:cid`,                 deleteComment);
 
 // Ticket Links
+router.get("/tickets/search",                                     searchTickets);
 router.get(`${ISSUE_BASE}/:iid/ticket-links`,                     getTicketLinks);
 router.post(`${ISSUE_BASE}/:iid/ticket-links`,                    addTicketLink);
 router.delete(`${ISSUE_BASE}/:iid/ticket-links/:ticketId`,        removeTicketLink);

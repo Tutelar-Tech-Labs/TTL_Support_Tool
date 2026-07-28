@@ -864,7 +864,27 @@ export const removeTicketLink = async (req, res) => {
   }
 };
 
-// ─── GET /api/pm/notifications ─────────────────────────────────────────────
+// ─── GET /api/pm/tickets/search?q=... ────────────────────────────────────────
+export const searchTickets = async (req, res) => {
+  try {
+    const q = (req.query.q || "").trim();
+    if (q.length < 1) return res.json([]);
+    const like = `%${q}%`;
+    const [rows] = await db.query(
+      `SELECT id, ticket_number, issue_subject, status, severity, customer_name
+       FROM tickets
+       WHERE ticket_number LIKE ? OR issue_subject LIKE ? OR customer_name LIKE ?
+       ORDER BY id DESC
+       LIMIT 10`,
+      [like, like, like]
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error("[PM] searchTickets error:", err);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
 export const getNotifications = async (req, res) => {
   try {
     const userId = req.user.id;
