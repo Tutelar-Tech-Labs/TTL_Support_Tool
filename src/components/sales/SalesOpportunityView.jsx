@@ -75,6 +75,8 @@ export default function SalesOpportunityView() {
   });
   const [maxStage, setMaxStage] = useState(7); // All stages unlocked by default
   const [approvalStatus, setApprovalStatus] = useState(null); // 'Pending', 'Approved', 'Rejected', null
+  const [customers, setCustomers] = useState([]);
+  const [users, setUsers] = useState([]);
 
   const userEmail = localStorage.getItem("userEmail");
   const isSuperAdminUser = isSuperAdmin(userEmail);
@@ -183,6 +185,35 @@ export default function SalesOpportunityView() {
       fetchOpportunity();
     }
   }, [id]);
+
+  useEffect(() => {
+    const fetchCustomersAndUsers = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        
+        // Fetch Customers
+        const resCust = await fetch(`${API_URL}/api/customers`, {
+          headers: {
+            "Authorization": `Bearer ${token}`
+          }
+        });
+        const dataCust = await resCust.json();
+        setCustomers(dataCust || []);
+
+        // Fetch Users (Employees)
+        const resUsers = await fetch(`${API_URL}/api/auth/users`, {
+          headers: {
+            "Authorization": `Bearer ${token}`
+          }
+        });
+        const dataUsers = await resUsers.json();
+        setUsers(dataUsers || []);
+      } catch (err) {
+        console.error("Error fetching data for sales view:", err);
+      }
+    };
+    fetchCustomersAndUsers();
+  }, []);
 
   // Polling for Approval Status
   useEffect(() => {
@@ -690,7 +721,10 @@ export default function SalesOpportunityView() {
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Customer Name</label>
                   <select
                     name="customer_name"
-                    value={['Collabera', 'Flipkart', 'FreshWorks', 'Groww', 'Hexaware', 'Hexaware Projects', 'Movate', 'MPL', 'Quest', 'Swiggy', 'Vishwa Samudra'].includes(header.customer_name) ? header.customer_name : (header.customer_name ? 'Others' : '')}
+                    value={Array.from(new Set([
+                      ...customers.map(c => c.name ? c.name.trim() : ''),
+                      'Collabera', 'Flipkart', 'FreshWorks', 'Groww', 'Hexaware', 'Hexaware Projects', 'Movate', 'MPL', 'Quest Global', 'Swiggy', 'Vishwa Samudra'
+                    ])).filter(Boolean).includes(header.customer_name?.trim()) ? header.customer_name?.trim() : (header.customer_name ? 'Others' : '')}
                     onChange={(e) => {
                       if (e.target.value === 'Others') {
                         handleHeaderChange({ target: { name: 'customer_name', value: 'Others' } });
@@ -701,21 +735,19 @@ export default function SalesOpportunityView() {
                     className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg bg-white mb-2"
                   >
                     <option value="">Select Customer</option>
-                    <option value="Collabera">Collabera</option>
-                    <option value="Flipkart">Flipkart</option>
-                    <option value="FreshWorks">FreshWorks</option>
-                    <option value="Groww">Groww</option>
-                    <option value="Hexaware">Hexaware</option>
-                    <option value="Hexaware Projects">Hexaware Projects</option>
-                    <option value="Movate">Movate</option>
-                    <option value="MPL">MPL</option>
-                    <option value="Quest">Quest</option>
-                    <option value="Swiggy">Swiggy</option>
-                    <option value="Vishwa Samudra">Vishwa Samudra</option>
+                    {Array.from(new Set([
+                      ...customers.map(c => c.name ? c.name.trim() : ''),
+                      'Collabera', 'Flipkart', 'FreshWorks', 'Groww', 'Hexaware', 'Hexaware Projects', 'Movate', 'MPL', 'Quest Global', 'Swiggy', 'Vishwa Samudra'
+                    ])).filter(Boolean).sort((a, b) => a.localeCompare(b)).map(name => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
                     <option value="Others">Others</option>
                   </select>
                   
-                  {(!['Collabera', 'Flipkart', 'FreshWorks', 'Groww', 'Hexaware', 'Hexaware Projects', 'Movate', 'MPL', 'Quest', 'Swiggy', 'Vishwa Samudra', ''].includes(header.customer_name) || header.customer_name === 'Others') && (
+                  {(!Array.from(new Set([
+                    ...customers.map(c => c.name ? c.name.trim() : ''),
+                    'Collabera', 'Flipkart', 'FreshWorks', 'Groww', 'Hexaware', 'Hexaware Projects', 'Movate', 'MPL', 'Quest Global', 'Swiggy', 'Vishwa Samudra'
+                  ])).filter(Boolean).includes(header.customer_name?.trim()) || header.customer_name === 'Others') && (
                     <input 
                       name="customer_name" 
                       placeholder="Enter customer name" 
@@ -744,11 +776,17 @@ export default function SalesOpportunityView() {
               <div className="border-t dark:border-slate-700 pt-4 mt-4">
                 <h3 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase mb-3">TTL Sales Info</h3>
                 <div className="space-y-3">
-                  <input name="ttl_sales_name" placeholder="TTL Sales Name" value={header.ttl_sales_name} onChange={handleHeaderChange} className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg placeholder:text-gray-400 dark:placeholder:text-gray-500" />
-                  <div className="grid grid-cols-2 gap-3">
-                    <input type="number" name="ttl_contact_number" placeholder="TTL Contact Number" value={header.ttl_contact_number} onChange={handleHeaderChange} className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg placeholder:text-gray-400 dark:placeholder:text-gray-500" />
-                    <input type="email" name="ttl_email" placeholder="TTL Email" value={header.ttl_email} onChange={handleHeaderChange} className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg placeholder:text-gray-400 dark:placeholder:text-gray-500" />
-                  </div>
+                  <select
+                    name="ttl_sales_name"
+                    value={header.ttl_sales_name}
+                    onChange={handleHeaderChange}
+                    className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg bg-white"
+                  >
+                    <option value="">Select TTL Sales Employee</option>
+                    {users.map(u => (
+                      <option key={u.id} value={u.name}>{u.name}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
             </div>
@@ -766,9 +804,9 @@ export default function SalesOpportunityView() {
                 <select name="technical_owner" value={header.technical_owner} onChange={handleHeaderChange} className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg bg-white">
                   <option value="">Select Technical Owner</option>
                   <option value="Unassigned">Unassigned</option>
-                  <option value="John Doe">Ram Balaji</option>
-                  {/* <option value="Jane Smith">Jane Smith</option>
-                  <option value="Mike Johnson">Mike Johnson</option> */}
+                  {users.map(u => (
+                    <option key={u.id} value={u.name}>{u.name}</option>
+                  ))}
                 </select>
               </div>
 
@@ -883,12 +921,19 @@ export default function SalesOpportunityView() {
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
                           <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Dependency</label>
-                          <input
-                            placeholder="Enter dependency"
+                          <select
                             value={act.dependency || ''}
                             onChange={(e) => handleNextActionChange(index, 'dependency', e.target.value)}
-                            className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm"
-                          />
+                            className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all text-sm bg-white"
+                          >
+                            <option value="">Select Employee Dependency</option>
+                            {users.map(u => (
+                              <option key={u.id} value={u.name}>{u.name}</option>
+                            ))}
+                            {act.dependency && !users.some(u => u.name === act.dependency) && (
+                              <option value={act.dependency}>{act.dependency}</option>
+                            )}
+                          </select>
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Due Date</label>

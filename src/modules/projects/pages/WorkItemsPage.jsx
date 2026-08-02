@@ -6,7 +6,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import {
   Plus, ChevronRight, ChevronDown, Loader2, X, Search,
   Circle, CircleDot, CheckCircle2, XCircle, MinusCircle,
-  Filter, RefreshCw
+  Filter, RefreshCw, AlertCircle, Layers
 } from "lucide-react";
 import toast from "react-hot-toast";
 import PMLayout from "../components/layout/PMLayout.jsx";
@@ -381,6 +381,12 @@ export default function WorkItemsPage() {
               {project?.name || "Work Items"}
             </h1>
             <div className="flex gap-2">
+              <button
+                onClick={() => navigate(`/pm/${wsId}/projects/${pid}/cycles`)}
+                className="flex items-center gap-2 px-4 py-2 border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl transition-all"
+              >
+                <Layers className="w-3.5 h-3.5" /> Cycles
+              </button>
               {isProjectAdmin && (
                 <button
                   onClick={() => navigate(`/pm/${wsId}/projects/${pid}/settings`)}

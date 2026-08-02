@@ -92,6 +92,38 @@ export const pmApi = {
   listLabels: (wsId, pid) =>
     fetch(`${API_URL}/api/pm/workspaces/${wsId}/projects/${pid}/labels`, { headers: getHeaders() }).then(handleResponse),
 
+  // Cycles
+  listCycles: (wsId, pid) =>
+    fetch(`${API_URL}/api/pm/workspaces/${wsId}/projects/${pid}/cycles`, { headers: getHeaders() }).then(handleResponse),
+
+  createCycle: (wsId, pid, body) =>
+    fetch(`${API_URL}/api/pm/workspaces/${wsId}/projects/${pid}/cycles`, {
+      method: "POST", headers: getHeaders(), body: JSON.stringify(body),
+    }).then(handleResponse),
+
+  getCycle: (wsId, pid, cid) =>
+    fetch(`${API_URL}/api/pm/workspaces/${wsId}/projects/${pid}/cycles/${cid}`, { headers: getHeaders() }).then(handleResponse),
+
+  updateCycle: (wsId, pid, cid, body) =>
+    fetch(`${API_URL}/api/pm/workspaces/${wsId}/projects/${pid}/cycles/${cid}`, {
+      method: "PATCH", headers: getHeaders(), body: JSON.stringify(body),
+    }).then(handleResponse),
+
+  deleteCycle: (wsId, pid, cid) =>
+    fetch(`${API_URL}/api/pm/workspaces/${wsId}/projects/${pid}/cycles/${cid}`, {
+      method: "DELETE", headers: getHeaders(),
+    }).then(handleResponse),
+
+  addWorkItemToCycle: (wsId, pid, cid, iid) =>
+    fetch(`${API_URL}/api/pm/workspaces/${wsId}/projects/${pid}/cycles/${cid}/work-items/${iid}`, {
+      method: "POST", headers: getHeaders(),
+    }).then(handleResponse),
+
+  removeWorkItemFromCycle: (wsId, pid, cid, iid) =>
+    fetch(`${API_URL}/api/pm/workspaces/${wsId}/projects/${pid}/cycles/${cid}/work-items/${iid}`, {
+      method: "DELETE", headers: getHeaders(),
+    }).then(handleResponse),
+
   // Issues (Work Items)
   listIssues: (wsId, pid, params = {}) => {
     const qs = new URLSearchParams(params).toString();
@@ -155,6 +187,11 @@ export const pmApi = {
   removeTicketLink: (wsId, pid, iid, ticketId) =>
     fetch(`${API_URL}/api/pm/workspaces/${wsId}/projects/${pid}/issues/${iid}/ticket-links/${ticketId}`, {
       method: "DELETE", headers: getHeaders(),
+    }).then(handleResponse),
+
+  searchTickets: (q) =>
+    fetch(`${API_URL}/api/pm/tickets/search?q=${encodeURIComponent(q)}`, {
+      headers: getHeaders(),
     }).then(handleResponse),
 
   // Notifications

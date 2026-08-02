@@ -37,3 +37,24 @@ export const uploadReceipt = multer({
         fileSize: 5 * 1024 * 1024 // 5MB limit
     }
 });
+
+// --- Excel Upload (in-memory, no disk write) ---
+const excelFileFilter = (req, file, cb) => {
+    const allowedMimes = [
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
+        'application/vnd.ms-excel' // .xls
+    ];
+    if (allowedMimes.includes(file.mimetype)) {
+        cb(null, true);
+    } else {
+        cb(new Error('Invalid file type. Only .xlsx and .xls files are allowed.'), false);
+    }
+};
+
+export const uploadExcel = multer({
+    storage: multer.memoryStorage(),
+    fileFilter: excelFileFilter,
+    limits: {
+        fileSize: 5 * 1024 * 1024 // 5MB limit
+    }
+});

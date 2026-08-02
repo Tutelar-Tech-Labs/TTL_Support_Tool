@@ -47,11 +47,21 @@ import {
   getTicketLinks,
   addTicketLink,
   removeTicketLink,
+  searchTickets,
   getNotifications,
   markNotificationRead,
   markAllNotificationsRead,
   getMyWork
 } from "../controllers/pm/pmIssueController.js";
+import {
+  listCycles,
+  createCycle,
+  getCycle,
+  updateCycle,
+  deleteCycle,
+  addWorkItemToCycle,
+  removeWorkItemFromCycle
+} from "../controllers/pm/pmCycleController.js";
 
 
 const router = express.Router();
@@ -118,9 +128,20 @@ router.patch(`${ISSUE_BASE}/:iid/comments/:cid`,                  updateComment)
 router.delete(`${ISSUE_BASE}/:iid/comments/:cid`,                 deleteComment);
 
 // Ticket Links
+router.get("/tickets/search",                                     searchTickets);
 router.get(`${ISSUE_BASE}/:iid/ticket-links`,                     getTicketLinks);
 router.post(`${ISSUE_BASE}/:iid/ticket-links`,                    addTicketLink);
 router.delete(`${ISSUE_BASE}/:iid/ticket-links/:ticketId`,        removeTicketLink);
+
+// ── Cycles ───────────────────────────────────────────────────────────────────
+const CYCLE_BASE = "/workspaces/:wsId/projects/:pid/cycles";
+router.get(CYCLE_BASE,                                            listCycles);
+router.post(CYCLE_BASE,                                           createCycle);
+router.get(`${CYCLE_BASE}/:cid`,                                  getCycle);
+router.patch(`${CYCLE_BASE}/:cid`,                                updateCycle);
+router.delete(`${CYCLE_BASE}/:cid`,                               deleteCycle);
+router.post(`${CYCLE_BASE}/:cid/work-items/:iid`,                 addWorkItemToCycle);
+router.delete(`${CYCLE_BASE}/:cid/work-items/:iid`,               removeWorkItemFromCycle);
 
 // ── Notifications ────────────────────────────────────────────────────────────
 router.get("/notifications",                                      getNotifications);

@@ -246,3 +246,4 @@ export function isGoogleDriveConfigured() {
   const fullPath = path.resolve(__dirname, '..', credentialsPath);
   return fs.existsSync(fullPath);
 }
+

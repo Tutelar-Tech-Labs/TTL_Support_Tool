@@ -533,7 +533,17 @@ export const removeProjectMember = async (req, res) => {
 // ─── GET /api/pm/workspaces/:wsId/projects/:pid/states ────────────────────
 export const listStates = async (req, res) => {
   try {
-    const { pid } = req.params;
+    const { wsId, pid } = req.params;
+    const userId = req.user.id;
+
+    const [wsMembership] = await db.query(
+      "SELECT role FROM pm_workspace_members WHERE workspace_id = ? AND user_id = ?",
+      [wsId, userId]
+    );
+    if (wsMembership.length === 0) {
+      return res.status(403).json({ message: "Not a member of this workspace" });
+    }
+
     const [states] = await db.query(
       "SELECT * FROM pm_states WHERE project_id = ? ORDER BY sequence ASC",
       [pid]
@@ -548,7 +558,17 @@ export const listStates = async (req, res) => {
 // ─── GET /api/pm/workspaces/:wsId/projects/:pid/labels ────────────────────
 export const listLabels = async (req, res) => {
   try {
-    const { pid } = req.params;
+    const { wsId, pid } = req.params;
+    const userId = req.user.id;
+
+    const [wsMembership] = await db.query(
+      "SELECT role FROM pm_workspace_members WHERE workspace_id = ? AND user_id = ?",
+      [wsId, userId]
+    );
+    if (wsMembership.length === 0) {
+      return res.status(403).json({ message: "Not a member of this workspace" });
+    }
+
     const [labels] = await db.query(
       "SELECT * FROM pm_labels WHERE project_id = ? ORDER BY sort_order ASC, name ASC",
       [pid]
@@ -563,9 +583,18 @@ export const listLabels = async (req, res) => {
 // ─── POST /api/pm/workspaces/:wsId/projects/:pid/labels ───────────────────
 export const createLabel = async (req, res) => {
   try {
-    const { pid } = req.params;
+    const { wsId, pid } = req.params;
+    const userId = req.user.id;
     const { name, color } = req.body;
     if (!name) return res.status(400).json({ message: "Label name is required" });
+
+    const [wsMembership] = await db.query(
+      "SELECT role FROM pm_workspace_members WHERE workspace_id = ? AND user_id = ?",
+      [wsId, userId]
+    );
+    if (wsMembership.length === 0) {
+      return res.status(403).json({ message: "Not a member of this workspace" });
+    }
 
     const [result] = await db.query(
       "INSERT INTO pm_labels (project_id, name, color) VALUES (?, ?, ?)",
@@ -582,15 +611,31 @@ export const createLabel = async (req, res) => {
 // ─── PATCH /api/pm/workspaces/:wsId/projects/:pid/labels/:lid ─────────────
 export const updateLabel = async (req, res) => {
   try {
-    const { lid } = req.params;
+    const { wsId, pid, lid } = req.params;
+    const userId = req.user.id;
     const { name, color } = req.body;
+
+    const [wsMembership] = await db.query(
+      "SELECT role FROM pm_workspace_members WHERE workspace_id = ? AND user_id = ?",
+      [wsId, userId]
+    );
+    if (wsMembership.length === 0) {
+      return res.status(403).json({ message: "Not a member of this workspace" });
+    }
+
     const updates = [];
     const values = [];
     if (name !== undefined) { updates.push("name = ?"); values.push(name.trim()); }
     if (color !== undefined) { updates.push("color = ?"); values.push(color); }
     if (!updates.length) return res.status(400).json({ message: "Nothing to update" });
-    values.push(lid);
-    await db.query(`UPDATE pm_labels SET ${updates.join(", ")} WHERE id = ?`, values);
+    values.push(lid, pid);
+    const [result] = await db.query(
+      `UPDATE pm_labels SET ${updates.join(", ")} WHERE id = ? AND project_id = ?`,
+      values
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: "Label not found in this project" });
+    }
     res.json({ message: "Label updated" });
   } catch (err) {
     console.error("[PM] updateLabel error:", err);
@@ -601,8 +646,24 @@ export const updateLabel = async (req, res) => {
 // ─── DELETE /api/pm/workspaces/:wsId/projects/:pid/labels/:lid ────────────
 export const deleteLabel = async (req, res) => {
   try {
-    const { lid } = req.params;
-    await db.query("DELETE FROM pm_labels WHERE id = ?", [lid]);
+    const { wsId, pid, lid } = req.params;
+    const userId = req.user.id;
+
+    const [wsMembership] = await db.query(
+      "SELECT role FROM pm_workspace_members WHERE workspace_id = ? AND user_id = ?",
+      [wsId, userId]
+    );
+    if (wsMembership.length === 0) {
+      return res.status(403).json({ message: "Not a member of this workspace" });
+    }
+
+    const [result] = await db.query(
+      "DELETE FROM pm_labels WHERE id = ? AND project_id = ?",
+      [lid, pid]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: "Label not found in this project" });
+    }
     res.json({ message: "Label deleted" });
   } catch (err) {
     console.error("[PM] deleteLabel error:", err);

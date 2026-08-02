@@ -40,6 +40,8 @@ import WorkItemsPage from "./modules/projects/pages/WorkItemsPage";
 import WorkItemDetailPage from "./modules/projects/pages/WorkItemDetailPage";
 import MyWorkPage     from "./modules/projects/pages/MyWorkPage";
 import ProjectSettingsPage from "./modules/projects/pages/ProjectSettingsPage";
+import CyclesPage from "./modules/projects/pages/CyclesPage";
+import CycleDetailPage from "./modules/projects/pages/CycleDetailPage";
 
 export default function App() {
   return (
@@ -48,19 +50,19 @@ export default function App() {
         <Route path="/" element={<LoginPage />} />
         
         <Route path="/admin/customers" element={
-          <ProtectedRoute roles={['admin']}>
+          <ProtectedRoute roles={['admin', 'engineer']}>
             <CustomerDashboard />
           </ProtectedRoute>
         } />
         
         <Route path="/admin/customers/manage" element={
-          <ProtectedRoute roles={['admin']}>
+          <ProtectedRoute roles={['admin', 'engineer']}>
             <CustomerManagement />
           </ProtectedRoute>
         } />
 
         <Route path="/admin/customers/:id" element={
-          <ProtectedRoute roles={['admin']}>
+          <ProtectedRoute roles={['admin', 'engineer']}>
             <CustomerDetailDashboard />
           </ProtectedRoute>
         } />
@@ -267,6 +269,16 @@ export default function App() {
         <Route path="/pm/:wsId/projects/:pid/settings" element={
           <ProtectedRoute>
             <ProjectSettingsPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/pm/:wsId/projects/:pid/cycles" element={
+          <ProtectedRoute>
+            <CyclesPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/pm/:wsId/projects/:pid/cycles/:cycleId" element={
+          <ProtectedRoute>
+            <CycleDetailPage />
           </ProtectedRoute>
         } />
 

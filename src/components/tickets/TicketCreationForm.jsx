@@ -215,8 +215,10 @@ export default function TicketCreationForm() {
         data.append('attachment', formData.attachment);
       }
 
+      const token = localStorage.getItem('token');
       const response = await fetch(`${API_URL}/api/tickets/create`, {
         method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
         body: data
       });
 

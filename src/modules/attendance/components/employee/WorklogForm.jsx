@@ -25,6 +25,24 @@ const worklogSchema = z.object({
 const WorklogForm = ({ onWorklogCreated }) => {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [isLoading, setIsLoading] = useState(false);
+  const [customers, setCustomers] = useState([]);
+
+  useEffect(() => {
+    const fetchCustomers = async () => {
+      try {
+        const apiUrl = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
+        const res = await fetch(`${apiUrl}/api/customers`);
+        if (res.ok) {
+          const data = await res.json();
+          const list = Array.isArray(data) ? data : (data.customers || []);
+          setCustomers(list);
+        }
+      } catch (err) {
+        console.error("Failed to fetch customer list for worklog form:", err);
+      }
+    };
+    fetchCustomers();
+  }, []);
 
   const {
     register,
@@ -169,10 +187,16 @@ const WorklogForm = ({ onWorklogCreated }) => {
             <label className="label-premium">Customer Name <span className="text-gray-400 font-normal">(Optional)</span></label>
             <input
               type="text"
+              list="worklog-customer-list"
               {...register('customerName')}
-              placeholder="e.g. Acme Corp"
+              placeholder="e.g. Quest Global"
               className="input-premium w-full"
             />
+            <datalist id="worklog-customer-list">
+              {customers.map((c) => (
+                <option key={c.id || c.name} value={c.name} />
+              ))}
+            </datalist>
           </div>
 
           {/* Ticket ID */}

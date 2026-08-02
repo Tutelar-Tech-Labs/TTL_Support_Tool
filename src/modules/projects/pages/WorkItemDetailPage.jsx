@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ChevronRight, ChevronLeft, X, Loader2, Send,
-  Trash2, Check, AlertCircle, Link2
+  Trash2, Check, AlertCircle, Link2, Pencil
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -206,6 +206,7 @@ export default function WorkItemDetailPage() {
   const [states, setStates]       = useState([]);
   const [members, setMembers]     = useState([]);
   const [labels, setLabels]       = useState([]);
+  const [cycles, setCycles]       = useState([]);
   const [comments, setComments]   = useState([]);
   const [activity, setActivity]   = useState([]);
   const [loading, setLoading]     = useState(true);
@@ -227,11 +228,12 @@ export default function WorkItemDetailPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [iss, stList, mems, lbls, cmts, acts] = await Promise.all([
+      const [iss, stList, mems, lbls, cycList, cmts, acts] = await Promise.all([
         pmApi.getIssue(wsId, pid, iid),
         pmApi.listStates(wsId, pid),
         pmApi.listProjectMembers(wsId, pid),
         pmApi.listLabels(wsId, pid),
+        pmApi.listCycles(wsId, pid),
         pmApi.getComments(wsId, pid, iid),
         pmApi.getIssueActivity(wsId, pid, iid)
       ]);
@@ -241,6 +243,7 @@ export default function WorkItemDetailPage() {
       setStates(stList);
       setMembers(mems);
       setLabels(lbls);
+      setCycles(cycList);
       setComments(cmts);
       setActivity(acts);
     } catch (err) {
@@ -300,6 +303,27 @@ export default function WorkItemDetailPage() {
         if (m) setItem(prev => ({ ...prev, assignees: [...(prev.assignees || []), { id: m.user_id, name: m.name, email: m.email }] }));
       }
     } catch (err) { toast.error(err.message || "Failed"); }
+  };
+
+  // ── Cycle picker ─────────────────────────────────────────────────────────
+  const changeCycle = async (newCycleId) => {
+    const currentCycle = item?.cycles?.[0];
+    try {
+      setSaving(true);
+      if (currentCycle) {
+        await pmApi.removeWorkItemFromCycle(wsId, pid, currentCycle.id, iid);
+      }
+      if (newCycleId) {
+        await pmApi.addWorkItemToCycle(wsId, pid, newCycleId, iid);
+      }
+      const nextCycle = newCycleId ? cycles.find(c => c.id === Number(newCycleId)) : null;
+      setItem(prev => ({ ...prev, cycles: nextCycle ? [{ id: nextCycle.id, name: nextCycle.name, status: nextCycle.status }] : [] }));
+      toast.success("Saved");
+    } catch (err) {
+      toast.error(err.message || "Failed to update cycle");
+    } finally {
+      setSaving(false);
+    }
   };
 
   // ── Comment submit ───────────────────────────────────────────────────────
@@ -409,7 +433,18 @@ export default function WorkItemDetailPage() {
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Description</span>
-                  {isEditingDesc && (
+                  {!isEditingDesc ? (
+                    <button
+                      onClick={() => {
+                        setDescHtml(item?.description_html || item?.description || "");
+                        setIsEditingDesc(true);
+                      }}
+                      className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5 text-slate-700 dark:text-slate-300 transition shadow-sm"
+                    >
+                      <Pencil className="w-3 h-3 text-slate-400" />
+                      <span>Edit Description</span>
+                    </button>
+                  ) : (
                     <div className="flex gap-1">
                       <button
                         onClick={saveDescription}
@@ -439,17 +474,14 @@ export default function WorkItemDetailPage() {
                   />
                 ) : (
                   <div
-                    onClick={() => {
-                      setDescHtml(item?.description_html || item?.description || "");
-                      setIsEditingDesc(true);
-                    }}
-                    className="prose prose-sm dark:prose-invert max-w-none px-4 py-3 min-h-[60px] rounded-xl border border-dashed border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.02] cursor-pointer transition text-sm text-slate-800 dark:text-slate-200 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2 [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:my-2 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:mt-4 [&_h1]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h3]:text-lg [&_h3]:font-bold [&_h3]:mt-2 [&_h3]:mb-1"
+                    className="prose prose-sm dark:prose-invert max-w-none px-4 py-3 min-h-[60px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/20 dark:bg-white/[0.01] text-sm text-slate-800 dark:text-slate-200 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2 [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:my-2 [&_h1]:text-2xl [&_h1]:font-bold [&_h1]:mt-4 [&_h1]:mb-2 [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h3]:text-lg [&_h3]:font-bold [&_h3]:mt-2 [&_h3]:mb-1"
                     dangerouslySetInnerHTML={{
-                      __html: item?.description_html || item?.description || '<p class="text-slate-400 dark:text-slate-500 italic">No description. Click to add description…</p>'
+                      __html: item?.description_html || item?.description || '<p class="text-slate-400 dark:text-slate-500 italic">No description. Click Edit Description to add.</p>'
                     }}
                   />
                 )}
               </div>
+
 
               {/* Tabs: Comments | Activity */}
               <div>
@@ -541,6 +573,28 @@ export default function WorkItemDetailPage() {
               >
                 {Object.entries(PRIORITY).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </select>
+            </MetaPill>
+
+            {/* Cycle */}
+            <MetaPill label="Cycle">
+              <select
+                value={item.cycles?.[0]?.id || ""}
+                onChange={e => changeCycle(e.target.value || null)}
+                className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+              >
+                <option value="">No cycle</option>
+                {cycles.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </MetaPill>
+
+            {/* Start date */}
+            <MetaPill label="Start Date">
+              <input
+                type="date"
+                value={item.start_date ? item.start_date.substring(0, 10) : ""}
+                onChange={e => patch({ start_date: e.target.value || null })}
+                className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+              />
             </MetaPill>
 
             {/* Due date */}
@@ -636,95 +690,181 @@ export default function WorkItemDetailPage() {
 
 // ── Linked Tickets sub-component ─────────────────────────────────────────────
 function LinkedTickets({ wsId, pid, iid }) {
-  const [links, setLinks]       = useState([]);
-  const [search, setSearch]     = useState("");
-  const [results, setResults]   = useState([]);
+  const [links, setLinks]         = useState([]);
+  const [search, setSearch]       = useState("");
+  const [results, setResults]     = useState([]);
   const [searching, setSearching] = useState(false);
-  const [open, setOpen]         = useState(false);
+  const [open, setOpen]           = useState(false);
+  const [linking, setLinking]     = useState(null); // ticketId being linked
+  const dropdownRef               = useRef(null);
+  const inputRef                  = useRef(null);
+  const debounceRef               = useRef(null);
 
+  // Load existing links on mount
   useEffect(() => {
     pmApi.getTicketLinks(wsId, pid, iid).then(setLinks).catch(() => {});
   }, [wsId, pid, iid]);
 
-  const searchTickets = async (q) => {
+  // Close dropdown on outside click
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setOpen(false);
+        setSearch("");
+        setResults([]);
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  // Auto-focus input when dropdown opens
+  useEffect(() => {
+    if (open) setTimeout(() => inputRef.current?.focus(), 50);
+  }, [open]);
+
+  const handleSearch = (q) => {
     setSearch(q);
-    if (q.length < 2) { setResults([]); return; }
-    try {
-      setSearching(true);
-      const res = await fetch(
-        `/api/tickets?search=${encodeURIComponent(q)}&limit=8`,
-        { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }
-      );
-      const data = await res.json();
-      setResults(data.tickets || data || []);
-    } catch {}
-    finally { setSearching(false); }
+    clearTimeout(debounceRef.current);
+    if (q.trim().length < 1) { setResults([]); return; }
+    debounceRef.current = setTimeout(async () => {
+      try {
+        setSearching(true);
+        const data = await pmApi.searchTickets(q.trim());
+        // Filter out already-linked tickets
+        const linkedIds = new Set(links.map(l => l.ticket_id));
+        setResults((data || []).filter(t => !linkedIds.has(t.id)));
+      } catch { setResults([]); }
+      finally { setSearching(false); }
+    }, 300);
   };
 
-  const linkTicket = async (ticketId) => {
+  const linkTicket = async (ticket) => {
+    if (linking) return;
     try {
-      await pmApi.addTicketLink(wsId, pid, iid, ticketId);
-      pmApi.getTicketLinks(wsId, pid, iid).then(setLinks);
-      setSearch(""); setResults([]); setOpen(false);
-      toast.success("Ticket linked");
-    } catch (err) { toast.error(err.message); }
+      setLinking(ticket.id);
+      await pmApi.addTicketLink(wsId, pid, iid, ticket.id);
+      const fresh = await pmApi.getTicketLinks(wsId, pid, iid);
+      setLinks(fresh);
+      setSearch(""); setResults([]);
+      toast.success(`Linked ${ticket.ticket_number}`);
+    } catch (err) { toast.error(err.message || "Failed to link ticket"); }
+    finally { setLinking(null); }
   };
 
-  const unlinkTicket = async (ticketId) => {
+  const unlinkTicket = async (ticketId, ticketNum) => {
     try {
       await pmApi.removeTicketLink(wsId, pid, iid, ticketId);
       setLinks(prev => prev.filter(l => l.ticket_id !== ticketId));
-      toast.success("Unlinked");
-    } catch (err) { toast.error(err.message); }
+      toast.success(`Unlinked ${ticketNum}`);
+    } catch (err) { toast.error(err.message || "Failed to unlink"); }
+  };
+
+  const statusColors = {
+    open:       "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400",
+    in_progress:"bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400",
+    resolved:   "bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400",
+    closed:     "bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-slate-500",
   };
 
   return (
     <MetaPill label="Linked Tickets">
       <div className="space-y-1.5">
+        {/* Existing linked tickets */}
+        {links.length === 0 && (
+          <p className="text-[11px] text-slate-400 italic px-1">No tickets linked yet.</p>
+        )}
         {links.map(l => (
-          <div key={l.ticket_id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-slate-100 dark:bg-white/5">
+          <div key={l.ticket_id}
+            className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-slate-100 dark:bg-white/5 group"
+          >
             <Link2 className="w-3 h-3 text-slate-400 shrink-0" />
+            <span className="font-mono text-[10px] font-bold text-indigo-500 shrink-0">{l.ticket_number}</span>
             <span className="flex-1 text-[11px] text-slate-700 dark:text-slate-300 truncate">
-              {l.ticket_number} · {l.title || l.subject}
+              {l.issue_subject || l.title || l.subject || "—"}
             </span>
-            <button onClick={() => unlinkTicket(l.ticket_id)} className="text-slate-400 hover:text-red-500 transition">
+            {l.status && (
+              <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full shrink-0 ${statusColors[l.status] || statusColors.closed}`}>
+                {l.status.replace("_", " ")}
+              </span>
+            )}
+            <button
+              onClick={() => unlinkTicket(l.ticket_id, l.ticket_number)}
+              className="text-slate-300 dark:text-slate-600 hover:text-red-500 dark:hover:text-red-400 transition opacity-0 group-hover:opacity-100 shrink-0"
+              title="Unlink"
+            >
               <X className="w-3 h-3" />
             </button>
           </div>
         ))}
 
-        {/* Link a ticket */}
-        {open ? (
-          <div className="mt-1">
-            <input
-              autoFocus
-              type="text"
-              placeholder="Search tickets…"
-              value={search}
-              onChange={e => searchTickets(e.target.value)}
-              className="w-full px-2 py-1.5 text-[11px] rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
-            />
-            {searching && <p className="text-[10px] text-slate-400 mt-1">Searching…</p>}
-            {results.map(t => (
-              <button
-                key={t.id}
-                onClick={() => linkTicket(t.id)}
-                className="flex items-center gap-2 w-full px-2 py-1 rounded mt-0.5 text-[11px] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 transition text-left"
-              >
-                <span className="font-mono text-indigo-500 shrink-0">{t.ticket_number}</span>
-                <span className="truncate">{t.title || t.subject}</span>
-              </button>
-            ))}
-            <button onClick={() => setOpen(false)} className="text-[10px] text-slate-400 hover:text-red-400 mt-1">Cancel</button>
-          </div>
-        ) : (
-          <button
-            onClick={() => setOpen(true)}
-            className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-indigo-500 transition mt-1"
-          >
-            <Link2 className="w-3 h-3" /> Link a ticket
-          </button>
-        )}
+        {/* Link button / dropdown */}
+        <div className="relative mt-1" ref={dropdownRef}>
+          {!open ? (
+            <button
+              onClick={() => setOpen(true)}
+              className="flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-dashed border-slate-300 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition w-full justify-center"
+            >
+              <Link2 className="w-3 h-3" />
+              Link a ticket
+            </button>
+          ) : (
+            <div className="border border-slate-200 dark:border-white/10 rounded-xl bg-white dark:bg-slate-900 shadow-xl overflow-hidden">
+              {/* Search input */}
+              <div className="flex items-center gap-2 px-2.5 py-2 border-b border-slate-100 dark:border-white/5">
+                <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <input
+                  ref={inputRef}
+                  type="text"
+                  placeholder="Search by ticket #, subject, or customer…"
+                  value={search}
+                  onChange={e => handleSearch(e.target.value)}
+                  className="flex-1 text-[11px] bg-transparent text-slate-800 dark:text-slate-200 outline-none placeholder-slate-400"
+                />
+                {searching && <Loader2 className="w-3 h-3 text-slate-400 animate-spin shrink-0" />}
+                <button onClick={() => { setOpen(false); setSearch(""); setResults([]); }}
+                  className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {/* Results list */}
+              <div className="max-h-48 overflow-y-auto">
+                {!searching && search.trim().length > 0 && results.length === 0 && (
+                  <p className="text-[11px] text-slate-400 px-3 py-3 text-center">No tickets found</p>
+                )}
+                {search.trim().length === 0 && (
+                  <p className="text-[11px] text-slate-400 px-3 py-3 text-center">Type to search tickets…</p>
+                )}
+                {results.map(t => (
+                  <button
+                    key={t.id}
+                    onClick={() => linkTicket(t)}
+                    disabled={linking === t.id}
+                    className="flex items-center gap-2.5 w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-white/5 transition border-b border-slate-50 dark:border-white/[0.03] last:border-0 disabled:opacity-50"
+                  >
+                    {linking === t.id
+                      ? <Loader2 className="w-3 h-3 animate-spin text-indigo-400 shrink-0" />
+                      : <Link2 className="w-3 h-3 text-slate-300 dark:text-slate-600 shrink-0" />
+                    }
+                    <span className="font-mono text-[10px] font-bold text-indigo-500 shrink-0">{t.ticket_number}</span>
+                    <span className="flex-1 text-[11px] text-slate-700 dark:text-slate-300 truncate">{t.issue_subject || "—"}</span>
+                    {t.status && (
+                      <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full shrink-0 ${statusColors[t.status] || statusColors.closed}`}>
+                        {t.status.replace("_", " ")}
+                      </span>
+                    )}
+                    {t.customer_name && (
+                      <span className="text-[10px] text-slate-400 truncate max-w-[60px] shrink-0">{t.customer_name}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </MetaPill>
   );

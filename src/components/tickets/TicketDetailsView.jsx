@@ -204,10 +204,10 @@ export default function TicketDetailsView() {
         const entryTime = getTimestamp(entry.date);
         if (entryTime === 0) return;
 
-        if (entry.event.includes("Status changed to Pending from Customer")) {
+        if (entry.event.includes("Pending Customer") || entry.event.includes("Pending from Customer")) {
           lastPendingStart = entryTime;
         } else if (lastPendingStart && entry.event.includes("Status changed to")) {
-          // Status changed FROM Pending from Customer to something else
+          // Status changed FROM Pending Customer to something else
           pendingTime += entryTime - lastPendingStart;
           lastPendingStart = null;
         }
@@ -274,8 +274,10 @@ export default function TicketDetailsView() {
         return "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800";
       case "In Progress":
         return "bg-purple-100 text-purple-700 border-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:border-purple-800";
+      case "Pending Customer":
       case "Pending from Customer":
         return "bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/30 dark:text-orange-300 dark:border-orange-800";
+      case "Pending TAC":
       case "Pending with Palo Alto TAC":
         return "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800";
       case "Closed":
@@ -548,8 +550,10 @@ export default function TicketDetailsView() {
 
   const handlePendingTACStatus = async (targetStatus) => {
     const now = new Date().toISOString();
-    const eventMsg = targetStatus === 'Pending with Palo Alto TAC'
-      ? 'Status changed to Pending with Palo Alto TAC'
+    const eventMsg = targetStatus === 'Pending TAC' || targetStatus === 'Pending with Palo Alto TAC'
+      ? 'Status changed to Pending TAC'
+      : targetStatus === 'Pending Customer' || targetStatus === 'Pending from Customer'
+      ? 'Status changed to Pending Customer'
       : 'Status changed to Open';
 
     const newTimeline = [
@@ -590,8 +594,10 @@ export default function TicketDetailsView() {
 
       if (response.ok) {
         toast.success(
-          targetStatus === 'Pending with Palo Alto TAC'
-            ? 'Status set to Pending with Palo Alto TAC'
+          targetStatus === 'Pending TAC' || targetStatus === 'Pending with Palo Alto TAC'
+            ? 'Status set to Pending TAC'
+            : targetStatus === 'Pending Customer' || targetStatus === 'Pending from Customer'
+            ? 'Status set to Pending Customer'
             : 'Ticket re-opened successfully'
         );
       } else {
@@ -600,7 +606,7 @@ export default function TicketDetailsView() {
         fetchTicketDetails();
       }
     } catch (e) {
-      console.error('Error updating TAC status:', e);
+      console.error('Error updating status:', e);
       toast.error('Error updating ticket status');
       fetchTicketDetails();
     }
@@ -950,7 +956,7 @@ export default function TicketDetailsView() {
               <div className="bg-orange-50 dark:bg-orange-900/10 border border-orange-200 dark:border-orange-800 p-4 rounded-lg flex items-center gap-3">
                 <Clock className="w-6 h-6 text-orange-600 dark:text-orange-400" />
                 <div>
-                  <p className="text-sm text-orange-800 dark:text-orange-200 font-medium">Pending from Customer</p>
+                  <p className="text-sm text-orange-800 dark:text-orange-200 font-medium">Pending Customer</p>
                   <p className="text-xl font-bold text-orange-900 dark:text-orange-100">{customerPendingDuration}</p>
                 </div>
               </div>
@@ -970,8 +976,8 @@ export default function TicketDetailsView() {
                     >
                       <option value="Open">Open</option>
                       <option value="In Progress">In Progress</option>
-                      <option value="Pending from Customer">Pending from Customer</option>
-                      <option value="Pending with Palo Alto TAC">Pending with Palo Alto TAC</option>
+                      <option value="Pending Customer">Pending Customer</option>
+                      <option value="Pending TAC">Pending TAC</option>
                       <option value="Closed">Closed</option>
                     </select>
                   ) : (
@@ -1684,23 +1690,35 @@ export default function TicketDetailsView() {
               )}
 
               {ticket.status !== 'Closed' && (
-                ticket.status === 'Pending with Palo Alto TAC' ? (
-                  <button
-                    onClick={() => handlePendingTACStatus('Open')}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium shadow-md transition-all active:scale-95"
-                  >
-                    <ArrowRightCircle className="w-4 h-4" />
-                    Set Back to Open
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => handlePendingTACStatus('Pending with Palo Alto TAC')}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 text-sm font-medium shadow-md transition-all active:scale-95"
-                  >
-                    <Clock className="w-4 h-4" />
-                    Pending with Palo Alto TAC
-                  </button>
-                )
+                <>
+                  {(ticket.status === 'Pending TAC' || ticket.status === 'Pending with Palo Alto TAC' || ticket.status === 'Pending Customer' || ticket.status === 'Pending from Customer') && (
+                    <button
+                      onClick={() => handlePendingTACStatus('Open')}
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium shadow-md transition-all active:scale-95"
+                    >
+                      <ArrowRightCircle className="w-4 h-4" />
+                      Set Back to Open
+                    </button>
+                  )}
+                  {ticket.status !== 'Pending TAC' && ticket.status !== 'Pending with Palo Alto TAC' && (
+                    <button
+                      onClick={() => handlePendingTACStatus('Pending TAC')}
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 text-sm font-medium shadow-md transition-all active:scale-95"
+                    >
+                      <Clock className="w-4 h-4" />
+                      Pending TAC
+                    </button>
+                  )}
+                  {ticket.status !== 'Pending Customer' && ticket.status !== 'Pending from Customer' && (
+                    <button
+                      onClick={() => handlePendingTACStatus('Pending Customer')}
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-medium shadow-md transition-all active:scale-95"
+                    >
+                      <Clock className="w-4 h-4" />
+                      Pending Customer
+                    </button>
+                  )}
+                </>
               )}
               <button
                 onClick={() => setShowResolveModal(true)}

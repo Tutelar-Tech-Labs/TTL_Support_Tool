@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   Building, Users, Cpu, ShieldCheck, StickyNote, Clock, Activity,
   Plus, Trash2, Edit, Save, Search, ArrowLeft, Calendar, Mail,
   Phone, Briefcase, MapPin, Globe, CheckCircle2, AlertTriangle,
-  FileText, Shield, HardDrive, Info
+  FileText, Shield, HardDrive, Info, FileSpreadsheet, Upload,
+  X, CheckCircle, AlertCircle, Download, Ticket
 } from "lucide-react";
 import EngineerLayout from "../../components/common/EngineerLayout";
 
@@ -54,7 +55,8 @@ export default function CustomerDetailDashboard() {
     department: "IT",
     email: "",
     phone: "",
-    is_primary: false
+    is_primary: false,
+    is_inactive: false
   });
 
   // Technology State (Screen 5)
@@ -101,6 +103,8 @@ export default function CustomerDetailDashboard() {
     participants: "",
     discussion: "",
     internal_notes: "",
+    opportunity_name: "",
+    ticket_number: "",
     actionItems: []
   });
   const [newActionItem, setNewActionItem] = useState({
@@ -122,51 +126,75 @@ export default function CustomerDetailDashboard() {
   });
 
   // Direct Add/Edit/Delete Client Assets CRUD States & Methods
+  const [selectedAssetIds, setSelectedAssetIds] = useState([]);
   const [showAssetModal, setShowAssetModal] = useState(false);
   const [editingAsset, setEditingAsset] = useState(null);
   const [assetModalType, setAssetModalType] = useState("hardware"); // hardware or license
   const [assetForm, setAssetForm] = useState({
-    asset_type: "",
+    oem: "",
     asset_name: "",
+    type: "Hardware",
     model_no: "",
     serial_no: "",
     license_no: "",
-    specs: "",
-    given_date: new Date().toISOString().split("T")[0],
     expiry_date: "",
+    location: "",
+    status: "Active",
+    manual: "",
     oem_account_number: "",
-    status: "Active"
+    oem_account_number_2: "",
+    specs: "",
+    given_date: new Date().toISOString().split("T")[0]
   });
 
-  const handleOpenAssetModal = (type, asset = null) => {
-    setAssetModalType(type);
+  // Excel Import States
+  const [showExcelModal, setShowExcelModal] = useState(false);
+  const [excelModalType, setExcelModalType] = useState('hardware'); // 'hardware' | 'license'
+  const [excelStep, setExcelStep] = useState(1); // 1=drop, 2=preview, 3=done
+  const [excelFile, setExcelFile] = useState(null);
+  const [excelDragging, setExcelDragging] = useState(false);
+  const [excelPreview, setExcelPreview] = useState({ valid: [], errors: [], totalParsed: 0 });
+  const [excelImporting, setExcelImporting] = useState(false);
+  const [excelResult, setExcelResult] = useState(null);
+  const excelInputRef = useRef(null);
+
+  const handleOpenAssetModal = (typeVal, asset = null) => {
+    setAssetModalType(typeVal);
     if (asset) {
       setEditingAsset(asset);
       setAssetForm({
-        asset_type: asset.asset_type || "",
+        oem: asset.oem || "",
         asset_name: asset.asset_name || "",
+        type: asset.type || (typeVal === 'license' ? 'Software' : 'Hardware'),
         model_no: asset.model_no || "",
         serial_no: asset.serial_no || "",
         license_no: asset.license_no || "",
-        specs: asset.specs || "",
-        given_date: asset.given_date ? new Date(asset.given_date).toISOString().split("T")[0] : new Date().toISOString().split("T")[0],
         expiry_date: asset.expiry_date ? new Date(asset.expiry_date).toISOString().split("T")[0] : "",
+        location: asset.location || "",
+        status: asset.status || "Active",
+        manual: asset.manual || "",
         oem_account_number: asset.oem_account_number || "",
-        status: asset.status || "Active"
+        oem_account_number_2: asset.oem_account_number_2 || "",
+        specs: asset.specs || "",
+        given_date: asset.given_date ? new Date(asset.given_date).toISOString().split("T")[0] : new Date().toISOString().split("T")[0]
       });
     } else {
       setEditingAsset(null);
       setAssetForm({
-        asset_type: type === "license" ? "Software License" : "",
+        oem: "",
         asset_name: "",
+        type: typeVal === 'license' ? 'Software' : 'Hardware',
         model_no: "",
         serial_no: "",
         license_no: "",
-        specs: "",
-        given_date: new Date().toISOString().split("T")[0],
         expiry_date: "",
+        location: "",
+        status: "Active",
+        manual: "",
         oem_account_number: "",
-        status: "Active"
+        oem_account_number_2: "",
+        specs: "",
+        given_date: new Date().toISOString().split("T")[0]
       });
     }
     setShowAssetModal(true);
@@ -182,8 +210,7 @@ export default function CustomerDetailDashboard() {
 
       const method = editingAsset ? "PUT" : "POST";
       const payload = {
-        ...assetForm,
-        license_no: assetModalType === "license" ? assetForm.license_no : null
+        ...assetForm
       };
 
       const res = await fetch(url, {
@@ -219,6 +246,7 @@ export default function CustomerDetailDashboard() {
       });
       if (res.ok) {
         toast.success("Client asset deleted successfully");
+        setSelectedAssetIds(prev => prev.filter(aId => aId !== assetId));
         fetchCustomerDetails();
       } else {
         toast.error("Failed to delete asset");
@@ -228,6 +256,194 @@ export default function CustomerDetailDashboard() {
       toast.error("Error deleting asset");
     }
   };
+
+  const handleToggleSelectAsset = (assetId) => {
+    setSelectedAssetIds(prev => 
+      prev.includes(assetId) ? prev.filter(aId => aId !== assetId) : [...prev, assetId]
+    );
+  };
+
+  const handleToggleSelectAllAssets = (assetsToSelect) => {
+    const assetIds = (assetsToSelect || []).map(a => a.id);
+    if (assetIds.length === 0) return;
+    const allSelected = assetIds.every(aId => selectedAssetIds.includes(aId));
+    if (allSelected) {
+      setSelectedAssetIds(prev => prev.filter(aId => !assetIds.includes(aId)));
+    } else {
+      setSelectedAssetIds(prev => Array.from(new Set([...prev, ...assetIds])));
+    }
+  };
+
+  const handleDeleteSelectedAssets = async () => {
+    if (selectedAssetIds.length === 0) return;
+    if (!window.confirm(`Are you sure you want to delete ${selectedAssetIds.length} selected asset(s)?`)) return;
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${API_URL}/api/customers/${id}/assets/delete-batch`, {
+        method: "POST",
+        headers: { 
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}` 
+        },
+        body: JSON.stringify({ assetIds: selectedAssetIds })
+      });
+      if (res.ok) {
+        toast.success(`${selectedAssetIds.length} asset(s) deleted successfully`);
+        setSelectedAssetIds([]);
+        fetchCustomerDetails();
+      } else {
+        toast.error("Failed to delete selected assets");
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Error deleting selected assets");
+    }
+  };
+
+  const handleDeleteAllAssets = async () => {
+    const totalAssets = customer?.assets?.length || 0;
+    if (totalAssets === 0) {
+      toast.error("No assets to delete");
+      return;
+    }
+    if (!window.confirm(`DANGER: Are you sure you want to delete ALL ${totalAssets} assets for this customer? This action CANNOT be undone!`)) return;
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${API_URL}/api/customers/${id}/assets/delete-batch`, {
+        method: "POST",
+        headers: { 
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}` 
+        },
+        body: JSON.stringify({ deleteAll: true })
+      });
+      if (res.ok) {
+        toast.success("All customer assets deleted successfully");
+        setSelectedAssetIds([]);
+        fetchCustomerDetails();
+      } else {
+        toast.error("Failed to delete all assets");
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Error deleting all assets");
+    }
+  };
+
+  // Excel Import Handlers
+  const handleExcelUpload = (type) => {
+    setExcelModalType(type);
+    setExcelStep(1);
+    setExcelFile(null);
+    setExcelPreview({ valid: [], errors: [], totalParsed: 0 });
+    setExcelResult(null);
+    setExcelImporting(false);
+    setShowExcelModal(true);
+  };
+
+  const handleExportExcel = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${API_URL}/api/customers/${id}/assets/export`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        toast.error("Failed to export assets");
+        return;
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${customer?.name || "customer"}_assets.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success("Assets exported successfully!");
+    } catch (err) {
+      console.error(err);
+      toast.error("Error exporting assets");
+    }
+  };
+
+  const processExcelFile = useCallback(async (file) => {
+    if (!file) return;
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['xlsx', 'xls'].includes(ext)) {
+      toast.error('Only .xlsx or .xls files are accepted');
+      return;
+    }
+    setExcelFile(file);
+    setExcelImporting(true);
+    try {
+      const token = localStorage.getItem('token');
+      const form = new FormData();
+      form.append('file', file);
+      form.append('assetType', excelModalType === 'license' ? 'Software' : 'Hardware');
+      const res = await fetch(`${API_URL}/api/customers/${id}/assets/import-excel`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.message || 'Failed to parse file');
+        setExcelImporting(false);
+        return;
+      }
+      setExcelPreview(data);
+      setExcelStep(2);
+    } catch (err) {
+      console.error(err);
+      toast.error('Error uploading file');
+    } finally {
+      setExcelImporting(false);
+    }
+  }, [API_URL, id, excelModalType]);
+
+  const handleExcelConfirm = async () => {
+    if (excelPreview.valid.length === 0) {
+      toast.error('No valid rows to import');
+      return;
+    }
+    setExcelImporting(true);
+    try {
+      const token = localStorage.getItem('token');
+      const rows = excelPreview.valid.map(r => r.data);
+      const res = await fetch(`${API_URL}/api/customers/${id}/assets/import-excel/confirm`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ rows })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.message || 'Import failed');
+        return;
+      }
+      setExcelResult(data);
+      setExcelStep(3);
+      fetchCustomerDetails();
+    } catch (err) {
+      console.error(err);
+      toast.error('Error confirming import');
+    } finally {
+      setExcelImporting(false);
+    }
+  };
+
+  const handleExcelDrop = useCallback((e) => {
+    e.preventDefault();
+    setExcelDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) processExcelFile(file);
+  }, [processExcelFile]);
+
+  const handleExcelDragOver = (e) => { e.preventDefault(); setExcelDragging(true); };
+  const handleExcelDragLeave = () => setExcelDragging(false);
 
   // Fetch all details
   const fetchCustomerDetails = async () => {
@@ -638,6 +854,8 @@ export default function CustomerDetailDashboard() {
           participants: "",
           discussion: "",
           internal_notes: "",
+          opportunity_name: "",
+          ticket_number: "",
           actionItems: []
         });
         fetchCustomerDetails();
@@ -997,7 +1215,7 @@ export default function CustomerDetailDashboard() {
                       <thead className="bg-slate-50 dark:bg-zinc-800/50 text-xs uppercase text-slate-500 sticky top-0">
                         <tr>
                           <th className="px-4 py-2">Engineer</th>
-                          <th className="px-4 py-2">Hours This Month</th>
+                          <th className="px-4 py-2">Tickets Assigned</th>
                           <th className="px-4 py-2">Last Activity</th>
                         </tr>
                       </thead>
@@ -1005,7 +1223,7 @@ export default function CustomerDetailDashboard() {
                         {customer.employeeUtilization?.map((util, idx) => (
                           <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20">
                             <td className="px-4 py-3 font-semibold text-slate-800 dark:text-slate-200">{util.engineer}</td>
-                            <td className="px-4 py-3 text-slate-655 dark:text-slate-350">{util.hoursThisMonth.toFixed(1)}h</td>
+                            <td className="px-4 py-3 text-slate-600 dark:text-slate-350">{util.ticketsAssigned ?? 0}</td>
                             <td className="px-4 py-3 text-slate-500 font-mono text-xs">
                               {util.lastActivity ? new Date(util.lastActivity).toLocaleDateString() : 'N/A'}
                             </td>
@@ -1013,7 +1231,7 @@ export default function CustomerDetailDashboard() {
                         ))}
                         {(!customer.employeeUtilization || customer.employeeUtilization.length === 0) && (
                           <tr>
-                            <td colSpan="3" className="px-4 py-6 text-center text-slate-400 italic">No engineer utilization logged</td>
+                            <td colSpan="3" className="px-4 py-6 text-center text-slate-400 italic">No ticket activity found for this customer</td>
                           </tr>
                         )}
                       </tbody>
@@ -1149,6 +1367,19 @@ export default function CustomerDetailDashboard() {
                         onChange={e => setBasicForm({ ...basicForm, website: e.target.value })}
                       />
                     </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-slate-450 dark:text-zinc-550 mb-1.5">Support Type</label>
+                      <input
+                        type="text"
+                        readOnly
+                        className="w-full px-3 py-2 rounded-lg border border-transparent bg-slate-50 dark:bg-zinc-950/20 text-sm cursor-not-allowed font-medium text-slate-700 dark:text-zinc-300"
+                        value={(() => {
+                          const activeContracts = customer.support?.filter(s => s.status !== 'Expired' && !isExpired(s.end_date)) || [];
+                          if (activeContracts.length === 0) return "No Support";
+                          return [...new Set(activeContracts.map(s => s.support_type))].join(', ');
+                        })()}
+                      />
+                    </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className="block text-xs font-bold uppercase text-slate-450 dark:text-zinc-550 mb-1.5">Users</label>
@@ -1281,7 +1512,7 @@ export default function CustomerDetailDashboard() {
                   </div>
                   <button
                     onClick={() => {
-                      setContactForm({ contact_name: "", designation: "", department: "IT", email: "", phone: "", is_primary: false });
+                      setContactForm({ contact_name: "", designation: "", department: "IT", email: "", phone: "", is_primary: false, is_inactive: false });
                       setEditingContact(null);
                       setShowContactModal(true);
                     }}
@@ -1331,7 +1562,7 @@ export default function CustomerDetailDashboard() {
                       })
                       .map((c) => (
                         <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 group">
-                          <td className="p-3 font-semibold text-slate-900 dark:text-white">{c.contact_name}</td>
+                          <td className={`p-3 font-semibold ${c.is_inactive ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white'}`}>{c.contact_name}</td>
                           <td className="p-3 text-slate-600 dark:text-zinc-350">{c.designation || "—"}</td>
                           <td className="p-3">
                             <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
@@ -1525,67 +1756,125 @@ export default function CustomerDetailDashboard() {
                   <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
                     Hardware Assets
                   </h2>
-                  <button
-                    onClick={() => handleOpenAssetModal('hardware')}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-650 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Asset
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {selectedAssetIds.length > 0 && (
+                      <button
+                        onClick={handleDeleteSelectedAssets}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete Selected ({selectedAssetIds.length})
+                      </button>
+                    )}
+                    <button
+                      onClick={handleDeleteAllAssets}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-bold border border-rose-200 dark:bg-rose-950/20 dark:text-rose-400 dark:border-rose-900/30 cursor-pointer"
+                      title="Delete all assets for this customer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete All Assets
+                    </button>
+                    <button
+                      onClick={handleExportExcel}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-705 rounded-lg text-xs font-bold border border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/30 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Export Excel
+                    </button>
+                    <button
+                      onClick={() => handleOpenAssetModal('hardware')}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-655 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add Asset
+                    </button>
+                    <button
+                      onClick={() => handleExcelUpload('hardware')}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-xs font-bold border border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/30 cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" /> Import Excel
+                    </button>
+                  </div>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
+                <div className="overflow-auto max-h-[530px] border border-slate-200 dark:border-zinc-800 rounded-xl">
+                  <table className="w-full text-left text-xs border-collapse min-w-[1700px]">
+                    <thead className="sticky top-0 bg-white dark:bg-zinc-900 z-10 shadow-[0_1px_0_0_rgba(226,232,240,1)] dark:shadow-[0_1px_0_0_rgba(63,63,70,1)]">
+                      <tr className="bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
+                        <th className="p-3 w-10 text-center">
+                          <input 
+                            type="checkbox"
+                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            checked={
+                              (customer.assets?.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)) || []).length > 0 &&
+                              (customer.assets?.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)) || []).every(a => selectedAssetIds.includes(a.id))
+                            }
+                            onChange={() => handleToggleSelectAllAssets(customer.assets?.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)) || [])}
+                          />
+                        </th>
                         <th className="p-3">OEM</th>
-                        <th className="p-3">Product</th>
+                        <th className="p-3">Asset Name</th>
+                        <th className="p-3">Type</th>
+                        <th className="p-3">Model</th>
                         <th className="p-3">Serial Number</th>
-                        <th className="p-3">Start Date</th>
-                        <th className="p-3">End Date</th>
+                        <th className="p-3">Licenses</th>
+                        <th className="p-3">Expiry Date</th>
+                        <th className="p-3">Location</th>
                         <th className="p-3">Status</th>
+                        <th className="p-3">Manual</th>
+                        <th className="p-3">OEM Account 1</th>
+                        <th className="p-3">OEM Account 2</th>
+                        <th className="p-3">Specs & Notes</th>
                         <th className="p-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-                      {customer.assets?.filter(a => !a.license_no).map((asset) => (
-                        <tr key={asset.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 group">
+                      {customer.assets?.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)).map((asset) => (
+                        <tr key={asset.id} className={`hover:bg-slate-50 dark:hover:bg-zinc-850/20 group ${selectedAssetIds.includes(asset.id) ? 'bg-indigo-50/40 dark:bg-indigo-950/20' : ''}`}>
+                          <td className="p-3 text-center">
+                            <input 
+                              type="checkbox"
+                              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                              checked={selectedAssetIds.includes(asset.id)}
+                              onChange={() => handleToggleSelectAsset(asset.id)}
+                            />
+                          </td>
                           <td className="p-3 font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                             <Shield className="w-4 h-4 text-indigo-500" />
-                            {asset.asset_type}
+                            {asset.oem || "—"}
                           </td>
-                          <td className="p-3 font-medium text-slate-700 dark:text-slate-300">{asset.model_no || "—"}</td>
+                          <td className="p-3 font-medium text-slate-700 dark:text-slate-350">{asset.asset_name || "—"}</td>
+                          <td className="p-3 text-slate-500">{asset.type || "Hardware"}</td>
+                          <td className="p-3 text-slate-700 dark:text-slate-300">{asset.model_no || "—"}</td>
                           <td className="p-3 font-mono text-xs text-slate-500">{asset.serial_no || "—"}</td>
-                          <td className="p-3 font-mono text-xs text-slate-500">
-                            {asset.given_date ? new Date(asset.given_date).toLocaleDateString() : "—"}
-                          </td>
+                          <td className="p-3 text-slate-500 max-w-[150px] truncate" title={asset.license_no}>{asset.license_no || "—"}</td>
                           <td className="p-3 font-mono text-xs text-slate-500">
                             {asset.expiry_date ? new Date(asset.expiry_date).toLocaleDateString() : "—"}
                           </td>
+                          <td className="p-3 text-slate-500">{asset.location || "—"}</td>
                           <td className="p-3">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${isExpired(asset.expiry_date)
-                              ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400'
-                              : expiringWithin30Days(asset.expiry_date)
-                                ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
-                                : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-455'
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${asset.status === 'Active' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-455' :
+                                asset.status === 'EOL' ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400' :
+                                  'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
                               }`}>
-                              {isExpired(asset.expiry_date) ? "Expired" : "Active"}
+                              {asset.status || "Active"}
                             </span>
                           </td>
+                          <td className="p-3 text-slate-500">{asset.manual || "—"}</td>
+                          <td className="p-3 font-mono text-xs text-slate-500">{asset.oem_account_number || "—"}</td>
+                          <td className="p-3 font-mono text-xs text-slate-500">{asset.oem_account_number_2 || "—"}</td>
+                          <td className="p-3 text-slate-500 max-w-[150px] truncate" title={asset.specs}>{asset.specs || "—"}</td>
                           <td className="p-3 text-right">
                             <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                              <button onClick={() => handleOpenAssetModal('hardware', asset)} className="text-slate-500 hover:text-indigo-650">
+                              <button onClick={() => handleOpenAssetModal('hardware', asset)} className="text-slate-500 hover:text-indigo-650" title="Edit Asset">
                                 <Edit className="w-4 h-4" />
                               </button>
-                              <button onClick={() => handleDeleteAsset(asset.id)} className="text-slate-500 hover:text-red-600">
+                              <button onClick={() => handleDeleteAsset(asset.id)} className="text-slate-500 hover:text-red-600" title="Delete Asset">
                                 <Trash2 className="w-4 h-4" />
                               </button>
                             </div>
                           </td>
                         </tr>
                       ))}
-                      {(!customer.assets || customer.assets.filter(a => !a.license_no).length === 0) && (
+                      {(!customer.assets || customer.assets.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)).length === 0) && (
                         <tr>
-                          <td colSpan="7" className="p-4 text-center text-slate-400 italic">No hardware assets registered</td>
+                          <td colSpan="15" className="p-4 text-center text-slate-400 italic">No hardware assets registered</td>
                         </tr>
                       )}
                     </tbody>
@@ -1599,65 +1888,125 @@ export default function CustomerDetailDashboard() {
                   <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 pl-2 border-l-2 border-indigo-500">
                     Licenses
                   </h2>
-                  <button
-                    onClick={() => handleOpenAssetModal('license')}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-650 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add License
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {selectedAssetIds.length > 0 && (
+                      <button
+                        onClick={handleDeleteSelectedAssets}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete Selected ({selectedAssetIds.length})
+                      </button>
+                    )}
+                    <button
+                      onClick={handleDeleteAllAssets}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-bold border border-rose-200 dark:bg-rose-950/20 dark:text-rose-400 dark:border-rose-900/30 cursor-pointer"
+                      title="Delete all assets for this customer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete All Assets
+                    </button>
+                    <button
+                      onClick={handleExportExcel}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-705 rounded-lg text-xs font-bold border border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/30 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Export Excel
+                    </button>
+                    <button
+                      onClick={() => handleOpenAssetModal('license')}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-655 rounded-lg text-xs font-bold border border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-900/30 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add License
+                    </button>
+                    <button
+                      onClick={() => handleExcelUpload('license')}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-xs font-bold border border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400 dark:border-emerald-900/30 cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" /> Import Excel
+                    </button>
+                  </div>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
-                        <th className="p-3">Product</th>
-                        <th className="p-3">License Key / Description</th>
-                        <th className="p-3">Start Date</th>
-                        <th className="p-3">End Date</th>
+                <div className="overflow-auto max-h-[530px] border border-slate-200 dark:border-zinc-800 rounded-xl">
+                  <table className="w-full text-left text-xs border-collapse min-w-[1700px]">
+                    <thead className="sticky top-0 bg-white dark:bg-zinc-900 z-10 shadow-[0_1px_0_0_rgba(226,232,240,1)] dark:shadow-[0_1px_0_0_rgba(63,63,70,1)]">
+                      <tr className="bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
+                        <th className="p-3 w-10 text-center">
+                          <input 
+                            type="checkbox"
+                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            checked={
+                              (customer.assets?.filter(a => a.type === 'Software' || (!a.type && a.license_no)) || []).length > 0 &&
+                              (customer.assets?.filter(a => a.type === 'Software' || (!a.type && a.license_no)) || []).every(a => selectedAssetIds.includes(a.id))
+                            }
+                            onChange={() => handleToggleSelectAllAssets(customer.assets?.filter(a => a.type === 'Software' || (!a.type && a.license_no)) || [])}
+                          />
+                        </th>
+                        <th className="p-3">OEM</th>
+                        <th className="p-3">Asset Name</th>
+                        <th className="p-3">Type</th>
+                        <th className="p-3">Model</th>
+                        <th className="p-3">Serial Number</th>
+                        <th className="p-3">Licenses</th>
+                        <th className="p-3">Expiry Date</th>
+                        <th className="p-3">Location</th>
                         <th className="p-3">Status</th>
+                        <th className="p-3">Manual</th>
+                        <th className="p-3">OEM Account 1</th>
+                        <th className="p-3">OEM Account 2</th>
+                        <th className="p-3">Specs & Notes</th>
                         <th className="p-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-                      {customer.assets?.filter(a => a.license_no).map((asset) => (
-                        <tr key={asset.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 group">
+                      {customer.assets?.filter(a => a.type === 'Software' || (!a.type && a.license_no)).map((asset) => (
+                        <tr key={asset.id} className={`hover:bg-slate-50 dark:hover:bg-zinc-850/20 group ${selectedAssetIds.includes(asset.id) ? 'bg-indigo-50/40 dark:bg-indigo-950/20' : ''}`}>
+                          <td className="p-3 text-center">
+                            <input 
+                              type="checkbox"
+                              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                              checked={selectedAssetIds.includes(asset.id)}
+                              onChange={() => handleToggleSelectAsset(asset.id)}
+                            />
+                          </td>
                           <td className="p-3 font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                             <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                            {asset.model_no || asset.asset_type}
+                            {asset.oem || "—"}
                           </td>
-                          <td className="p-3 font-mono text-xs text-slate-500">{asset.license_no || "—"}</td>
-                          <td className="p-3 font-mono text-xs text-slate-500">
-                            {asset.given_date ? new Date(asset.given_date).toLocaleDateString() : "—"}
-                          </td>
+                          <td className="p-3 font-medium text-slate-700 dark:text-slate-355">{asset.asset_name || "—"}</td>
+                          <td className="p-3 text-slate-500">{asset.type || "Software"}</td>
+                          <td className="p-3 text-slate-750 dark:text-slate-300">{asset.model_no || "—"}</td>
+                          <td className="p-3 font-mono text-xs text-slate-500">{asset.serial_no || "—"}</td>
+                          <td className="p-3 text-slate-500 max-w-[150px] truncate" title={asset.license_no}>{asset.license_no || "—"}</td>
                           <td className="p-3 font-mono text-xs text-slate-500">
                             {asset.expiry_date ? new Date(asset.expiry_date).toLocaleDateString() : "—"}
                           </td>
+                          <td className="p-3 text-slate-500">{asset.location || "—"}</td>
                           <td className="p-3">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${isExpired(asset.expiry_date)
-                              ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400'
-                              : expiringWithin30Days(asset.expiry_date)
-                                ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
-                                : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-455'
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${asset.status === 'Active' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-455' :
+                                asset.status === 'EOL' ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400' :
+                                  'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
                               }`}>
-                              {isExpired(asset.expiry_date) ? "Expired" : "Active"}
+                              {asset.status || "Active"}
                             </span>
                           </td>
+                          <td className="p-3 text-slate-500">{asset.manual || "—"}</td>
+                          <td className="p-3 font-mono text-xs text-slate-500">{asset.oem_account_number || "—"}</td>
+                          <td className="p-3 font-mono text-xs text-slate-500">{asset.oem_account_number_2 || "—"}</td>
+                          <td className="p-3 text-slate-500 max-w-[150px] truncate" title={asset.specs}>{asset.specs || "—"}</td>
                           <td className="p-3 text-right">
                             <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                              <button onClick={() => handleOpenAssetModal('license', asset)} className="text-slate-500 hover:text-indigo-650">
+                              <button onClick={() => handleOpenAssetModal('license', asset)} className="text-slate-500 hover:text-indigo-650" title="Edit License">
                                 <Edit className="w-4 h-4" />
                               </button>
-                              <button onClick={() => handleDeleteAsset(asset.id)} className="text-slate-500 hover:text-red-600">
+                              <button onClick={() => handleDeleteAsset(asset.id)} className="text-slate-500 hover:text-red-600" title="Delete License">
                                 <Trash2 className="w-4 h-4" />
                               </button>
                             </div>
                           </td>
                         </tr>
                       ))}
-                      {(!customer.assets || customer.assets.filter(a => a.license_no).length === 0) && (
+                      {(!customer.assets || customer.assets.filter(a => a.type === 'Software' || (!a.type && a.license_no)).length === 0) && (
                         <tr>
-                          <td colSpan="6" className="p-4 text-center text-slate-400 italic">No software licenses registered</td>
+                          <td colSpan="15" className="p-4 text-center text-slate-400 italic">No license assets registered</td>
                         </tr>
                       )}
                     </tbody>
@@ -1785,6 +2134,20 @@ export default function CustomerDetailDashboard() {
                           <div>
                             <h3 className="font-bold text-slate-900 dark:text-white">{mom.meeting_title}</h3>
                             <p className="text-xs text-slate-450 mt-0.5">Participants: {mom.participants || "N/A"}</p>
+                            {(mom.opportunity_name || mom.ticket_number) && (
+                              <div className="flex flex-wrap gap-2 mt-1.5">
+                                {mom.opportunity_name && (
+                                  <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-semibold text-[11px] border border-indigo-200 dark:border-indigo-800 flex items-center gap-1">
+                                    <Briefcase className="w-3 h-3 text-indigo-500" /> Opp: {mom.opportunity_name}
+                                  </span>
+                                )}
+                                {mom.ticket_number && (
+                                  <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 font-semibold text-[11px] border border-sky-200 dark:border-sky-800 flex items-center gap-1">
+                                    <Ticket className="w-3 h-3 text-sky-500" /> Ticket: {mom.ticket_number}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
                           <span className="text-xs text-slate-450 font-mono flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {new Date(mom.meeting_date).toLocaleDateString()}</span>
                         </div>
@@ -2102,9 +2465,15 @@ export default function CustomerDetailDashboard() {
                   <input type="tel" className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900" placeholder="10-digit number" value={contactForm.phone} onChange={e => setContactForm({ ...contactForm, phone: e.target.value })} />
                 </div>
               </div>
-              <div className="flex items-center gap-2 pt-2">
-                <input type="checkbox" className="text-indigo-600 rounded border-slate-350 focus:ring-0 cursor-pointer" id="is_primary" checked={contactForm.is_primary} onChange={e => setContactForm({ ...contactForm, is_primary: e.target.checked })} />
-                <label htmlFor="is_primary" className="text-xs font-bold uppercase text-slate-500 select-none cursor-pointer">Set as Primary Contact</label>
+              <div className="flex items-center gap-6 pt-2">
+                <div className="flex items-center gap-2">
+                  <input type="checkbox" className="text-indigo-600 rounded border-slate-350 focus:ring-0 cursor-pointer" id="is_primary" checked={!!contactForm.is_primary} onChange={e => setContactForm({ ...contactForm, is_primary: e.target.checked })} />
+                  <label htmlFor="is_primary" className="text-xs font-bold uppercase text-slate-500 select-none cursor-pointer">Set as Primary Contact</label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input type="checkbox" className="text-red-650 rounded border-slate-350 focus:ring-0 cursor-pointer" id="is_inactive" checked={!!contactForm.is_inactive} onChange={e => setContactForm({ ...contactForm, is_inactive: e.target.checked })} />
+                  <label htmlFor="is_inactive" className="text-xs font-bold uppercase text-slate-500 select-none cursor-pointer">Set as Inactive</label>
+                </div>
               </div>
               <div className="flex justify-end gap-3 pt-3">
                 <button type="button" onClick={() => setShowContactModal(false)} className="px-4 py-2 border border-slate-250 dark:border-zinc-750 hover:bg-slate-100 dark:hover:bg-zinc-805 text-slate-600 dark:text-zinc-300 rounded-lg text-xs font-bold transition-colors">Cancel</button>
@@ -2299,6 +2668,41 @@ export default function CustomerDetailDashboard() {
                 <textarea rows={2} className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-zinc-900 resize-none" placeholder="Confidential/Internal observations..." value={momForm.internal_notes} onChange={e => setMomForm({ ...momForm, internal_notes: e.target.value })} />
               </div>
 
+              {/* Link Sales Opportunity & Technical Ticket */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Sales Opportunity / Activity</label>
+                  <select
+                    className="w-full px-3 py-2 border rounded-lg text-xs bg-white dark:bg-zinc-900 text-slate-800 dark:text-slate-200"
+                    value={momForm.opportunity_name || ""}
+                    onChange={e => setMomForm({ ...momForm, opportunity_name: e.target.value })}
+                  >
+                    <option value="">-- Select Opportunity (Optional) --</option>
+                    {customer?.opportunities?.map((opp) => (
+                      <option key={opp.id} value={opp.opportunity_name}>
+                        {opp.opportunity_name} (Stage {opp.current_stage})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Technical Ticket Number</label>
+                  <select
+                    className="w-full px-3 py-2 border rounded-lg text-xs bg-white dark:bg-zinc-900 text-slate-800 dark:text-slate-200"
+                    value={momForm.ticket_number || ""}
+                    onChange={e => setMomForm({ ...momForm, ticket_number: e.target.value })}
+                  >
+                    <option value="">-- Select Ticket Number (Optional) --</option>
+                    {customer?.tickets?.map((t) => (
+                      <option key={t.id || t.ticket_number} value={t.ticket_number}>
+                        {t.ticket_number} - {t.issue_subject || 'Support Ticket'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               {/* Add Action Items in MOM */}
               <div className="border-t border-slate-150 dark:border-zinc-800 pt-4 space-y-2">
                 <p className="text-xs font-bold uppercase text-slate-500">MOM Action Items</p>
@@ -2420,140 +2824,136 @@ export default function CustomerDetailDashboard() {
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleSaveAsset} className="p-6 space-y-5">
+            <form onSubmit={handleSaveAsset} className="p-6 space-y-6">
 
-              {assetModalType === 'hardware' ? (
-                <>
-                  {/* Hardware Fields */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Asset Type *</label>
-                      <select
-                        required
-                        value={assetForm.asset_type}
-                        onChange={(e) => setAssetForm({ ...assetForm, asset_type: e.target.value })}
-                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                      >
-                        <option value="">Select Type...</option>
-                        <option value="Server">Server</option>
-                        <option value="Firewall">Firewall</option>
-                        <option value="Switch">Switch</option>
-                        <option value="Router">Router</option>
-                        <option value="Laptop">Laptop</option>
-                        <option value="Desktop">Desktop</option>
-                        <option value="Storage">Storage</option>
-                        <option value="Other">Other</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Asset Name</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Primary Active Firewall"
-                        value={assetForm.asset_name}
-                        onChange={(e) => setAssetForm({ ...assetForm, asset_name: e.target.value })}
-                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Model / Product Model</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. FortiGate 100F"
-                        value={assetForm.model_no}
-                        onChange={(e) => setAssetForm({ ...assetForm, model_no: e.target.value })}
-                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Serial Number</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. FG100FTK21000124"
-                        value={assetForm.serial_no}
-                        onChange={(e) => setAssetForm({ ...assetForm, serial_no: e.target.value })}
-                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                      />
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <>
-                  {/* License Fields */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Product / Software Name *</label>
-                      <input
-                        required
-                        type="text"
-                        placeholder="e.g. Office 365 Enterprise"
-                        value={assetForm.model_no}
-                        onChange={(e) => setAssetForm({ ...assetForm, model_no: e.target.value, asset_type: 'Software License' })}
-                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">License Key / Description *</label>
-                      <input
-                        required
-                        type="text"
-                        placeholder="e.g. LIC-MS365-100-USER"
-                        value={assetForm.license_no}
-                        onChange={(e) => setAssetForm({ ...assetForm, license_no: e.target.value })}
-                        className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                      />
-                    </div>
-                  </div>
-                </>
-              )}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Deployment / Start Date</label>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">OEM</label>
                   <input
-                    type="date"
-                    value={assetForm.given_date}
-                    onChange={(e) => setAssetForm({ ...assetForm, given_date: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                    type="text"
+                    value={assetForm.oem}
+                    onChange={(e) => setAssetForm({ ...assetForm, oem: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Expiry / End Date</label>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Asset Name</label>
                   <input
-                    type="date"
-                    value={assetForm.expiry_date}
-                    onChange={(e) => setAssetForm({ ...assetForm, expiry_date: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                    type="text"
+                    value={assetForm.asset_name}
+                    onChange={(e) => setAssetForm({ ...assetForm, asset_name: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">OEM Account Number</label>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Type *</label>
+                  <select
+                    required
+                    value={assetForm.type}
+                    onChange={(e) => setAssetForm({ ...assetForm, type: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  >
+                    <option value="Hardware">Hardware</option>
+                    <option value="Software">Software</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Status *</label>
+                  <select
+                    required
+                    value={assetForm.status}
+                    onChange={(e) => setAssetForm({ ...assetForm, status: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  >
+                    <option value="Active">Active</option>
+                    <option value="EOL">EOL</option>
+                    <option value="pending license">pending license</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Model</label>
                   <input
                     type="text"
-                    placeholder="e.g. ACC100938"
-                    value={assetForm.oem_account_number}
-                    onChange={(e) => setAssetForm({ ...assetForm, oem_account_number: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                    value={assetForm.model_no}
+                    onChange={(e) => setAssetForm({ ...assetForm, model_no: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Status</label>
-                  <select
-                    value={assetForm.status}
-                    onChange={(e) => setAssetForm({ ...assetForm, status: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Expired">Expired</option>
-                    <option value="Inactive">Inactive</option>
-                  </select>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Serial Number</label>
+                  <input
+                    type="text"
+                    value={assetForm.serial_no}
+                    onChange={(e) => setAssetForm({ ...assetForm, serial_no: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Licenses (Separate with comma for multiple licenses)</label>
+                <input
+                  type="text"
+                  value={assetForm.license_no}
+                  onChange={(e) => setAssetForm({ ...assetForm, license_no: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Expiry Date</label>
+                  <input
+                    type="date"
+                    value={assetForm.expiry_date}
+                    onChange={(e) => setAssetForm({ ...assetForm, expiry_date: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Location</label>
+                  <input
+                    type="text"
+                    value={assetForm.location}
+                    onChange={(e) => setAssetForm({ ...assetForm, location: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Manual</label>
+                  <input
+                    type="text"
+                    value={assetForm.manual}
+                    onChange={(e) => setAssetForm({ ...assetForm, manual: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">OEM Account Number 1</label>
+                  <input
+                    type="text"
+                    value={assetForm.oem_account_number}
+                    onChange={(e) => setAssetForm({ ...assetForm, oem_account_number: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">OEM Account Number 2</label>
+                  <input
+                    type="text"
+                    value={assetForm.oem_account_number_2}
+                    onChange={(e) => setAssetForm({ ...assetForm, oem_account_number_2: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white"
+                  />
                 </div>
               </div>
 
@@ -2561,10 +2961,9 @@ export default function CustomerDetailDashboard() {
                 <label className="block text-xs font-semibold text-slate-555 dark:text-zinc-455 mb-1.5 uppercase tracking-wide">Specifications & Notes</label>
                 <textarea
                   rows="3"
-                  placeholder="e.g. 100 SSL VPN Licenses, Rack position B12"
                   value={assetForm.specs}
                   onChange={(e) => setAssetForm({ ...assetForm, specs: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-250 dark:border-zinc-750 bg-white dark:bg-zinc-900 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 dark:text-white resize-none"
                 ></textarea>
               </div>
 
@@ -2586,6 +2985,271 @@ export default function CustomerDetailDashboard() {
               </div>
 
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* 8. Excel Import Modal */}
+      {showExcelModal && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/70 dark:bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden shadow-2xl flex flex-col">
+
+            {/* Modal Header */}
+            <div className="p-5 border-b border-slate-150 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/70 flex justify-between items-center shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30">
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Import {excelModalType === 'license' ? 'Licenses' : 'Hardware Assets'} from Excel
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                    {excelStep === 1 && 'Upload an .xlsx file to bulk-import assets'}
+                    {excelStep === 2 && `Preview — ${excelPreview.valid?.length || 0} valid row(s), ${excelPreview.errors?.length || 0} skipped`}
+                    {excelStep === 3 && 'Import complete'}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowExcelModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Step 1: Drop Zone */}
+            {excelStep === 1 && (
+              <div className="p-8 flex flex-col items-center gap-6">
+                {/* Step Indicators */}
+                <div className="flex items-center gap-2 text-xs text-slate-400">
+                  <span className="flex items-center gap-1 font-semibold text-emerald-600"><span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px]">1</span> Upload</span>
+                  <span className="w-8 h-px bg-slate-200 dark:bg-zinc-700" />
+                  <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[10px]">2</span> Preview</span>
+                  <span className="w-8 h-px bg-slate-200 dark:bg-zinc-700" />
+                  <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[10px]">3</span> Done</span>
+                </div>
+
+                {excelImporting ? (
+                  <div className="flex flex-col items-center gap-3 py-8">
+                    <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                    <p className="text-sm text-slate-500">Parsing your Excel file…</p>
+                  </div>
+                ) : (
+                  <>
+                    <div
+                      id="excel-drop-zone"
+                      onDrop={handleExcelDrop}
+                      onDragOver={handleExcelDragOver}
+                      onDragLeave={handleExcelDragLeave}
+                      onClick={() => excelInputRef.current?.click()}
+                      className={`w-full border-2 border-dashed rounded-xl p-10 flex flex-col items-center gap-3 cursor-pointer transition-all duration-150 ${
+                        excelDragging
+                          ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/10'
+                          : 'border-slate-300 dark:border-zinc-700 hover:border-emerald-400 hover:bg-slate-50 dark:hover:bg-zinc-850/30'
+                      }`}
+                    >
+                      <div className={`p-3 rounded-xl transition-colors ${
+                        excelDragging ? 'bg-emerald-100 dark:bg-emerald-950/30' : 'bg-slate-100 dark:bg-zinc-800'
+                      }`}>
+                        <Upload className={`w-6 h-6 ${excelDragging ? 'text-emerald-600' : 'text-slate-400'}`} />
+                      </div>
+                      <div className="text-center">
+                        <p className="text-sm font-semibold text-slate-700 dark:text-zinc-200">
+                          {excelFile ? excelFile.name : 'Drop your Excel file here'}
+                        </p>
+                        <p className="text-xs text-slate-400 mt-1">.xlsx or .xls — max 5MB</p>
+                      </div>
+                      {!excelFile && (
+                        <span className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-colors">
+                          Browse Files
+                        </span>
+                      )}
+                    </div>
+                    <input
+                      ref={excelInputRef}
+                      type="file"
+                      accept=".xlsx,.xls"
+                      className="hidden"
+                      onChange={(e) => processExcelFile(e.target.files[0])}
+                    />
+
+                    {/* Column Hint */}
+                    <div className="w-full p-4 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-700">
+                      <p className="text-xs font-semibold text-slate-600 dark:text-zinc-300 mb-2">Expected columns (any order, case-insensitive):</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {['OEM', 'Asset Name', 'Type', 'Model', 'Serial No', 'License', 'Expiry Date', 'Location', 'Status', 'Manual', 'OEM Account 1', 'OEM Account 2', 'Specs', 'Given Date'].map(col => (
+                          <span key={col} className="px-2 py-0.5 bg-slate-200 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300 rounded text-[10px] font-mono">{col}</span>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Step 2: Preview */}
+            {excelStep === 2 && (
+              <div className="flex flex-col overflow-hidden">
+                {/* Step Indicators */}
+                <div className="px-6 pt-5 pb-3 flex items-center gap-2 text-xs text-slate-400 shrink-0">
+                  <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[10px]">1</span> Upload</span>
+                  <span className="w-8 h-px bg-slate-200 dark:bg-zinc-700" />
+                  <span className="flex items-center gap-1 font-semibold text-emerald-600"><span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px]">2</span> Preview</span>
+                  <span className="w-8 h-px bg-slate-200 dark:bg-zinc-700" />
+                  <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[10px]">3</span> Done</span>
+                </div>
+
+                {/* Summary bar */}
+                <div className="px-6 pb-3 flex gap-3 shrink-0">
+                  <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/30 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle className="w-3.5 h-3.5" />
+                    {excelPreview.valid?.length || 0} will be imported
+                  </div>
+                  {(excelPreview.errors?.length > 0) && (
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/30 rounded-lg text-xs font-semibold text-red-700 dark:text-red-400">
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      {excelPreview.errors?.length} skipped (duplicates)
+                    </div>
+                  )}
+                </div>
+
+                {/* Scrollable preview table */}
+                <div className="overflow-auto flex-1 px-6 pb-2" style={{ maxHeight: '340px' }}>
+                  {/* Valid rows */}
+                  {excelPreview.valid?.length > 0 && (
+                    <div className="mb-4">
+                      <p className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Valid Rows</p>
+                      <table className="w-full text-left text-xs border-collapse min-w-[700px]">
+                        <thead>
+                          <tr className="bg-slate-50 dark:bg-zinc-800/50 text-slate-500 border-b border-slate-200 dark:border-zinc-700">
+                            <th className="p-2">Row</th>
+                            <th className="p-2">OEM</th>
+                            <th className="p-2">Asset Name</th>
+                            <th className="p-2">Type</th>
+                            <th className="p-2">Model</th>
+                            <th className="p-2">Serial No</th>
+                            <th className="p-2">License</th>
+                            <th className="p-2">Status</th>
+                            <th className="p-2">Expiry</th>
+                            <th className="p-2">Warnings</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
+                          {excelPreview.valid.map((r, i) => (
+                            <tr key={i} className={`${r.warnings?.length > 0 ? 'bg-amber-50/40 dark:bg-amber-950/10' : 'hover:bg-slate-50 dark:hover:bg-zinc-850/20'}`}>
+                              <td className="p-2 text-slate-400 font-mono">{r.row}</td>
+                              <td className="p-2 font-medium text-slate-700 dark:text-zinc-200">{r.data.oem || '—'}</td>
+                              <td className="p-2 text-slate-600 dark:text-zinc-300">{r.data.asset_name || '—'}</td>
+                              <td className="p-2">
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                  r.data.type === 'Software'
+                                    ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/20 dark:text-purple-400'
+                                    : 'bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400'
+                                }`}>{r.data.type}</span>
+                              </td>
+                              <td className="p-2 text-slate-500">{r.data.model_no || '—'}</td>
+                              <td className="p-2 font-mono text-slate-500">{r.data.serial_no || '—'}</td>
+                              <td className="p-2 text-slate-600 dark:text-zinc-300 max-w-[180px] truncate" title={r.data.license_no}>{r.data.license_no || '—'}</td>
+                              <td className="p-2">
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                  r.data.status === 'Active' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-400'
+                                  : r.data.status === 'EOL' ? 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400'
+                                  : 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
+                                }`}>{r.data.status}</span>
+                              </td>
+                              <td className="p-2 font-mono text-slate-500">{r.data.expiry_date || '—'}</td>
+                              <td className="p-2">
+                                {r.warnings?.length > 0 && (
+
+                                  <span className="text-amber-600 dark:text-amber-400 text-[10px]" title={r.warnings.join('; ')}>⚠ {r.warnings.length} warning{r.warnings.length > 1 ? 's' : ''}</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {/* Skipped / Error rows */}
+                  {excelPreview.errors?.length > 0 && (
+                    <div>
+                      <p className="text-xs font-bold text-red-500 uppercase tracking-wide mb-2">Skipped Rows (duplicates / errors)</p>
+                      <div className="space-y-1.5">
+                        {excelPreview.errors.map((r, i) => (
+                          <div key={i} className="flex items-start gap-2 p-2.5 bg-red-50 dark:bg-red-950/10 border border-red-200 dark:border-red-900/20 rounded-lg text-xs">
+                            <AlertCircle className="w-3.5 h-3.5 text-red-500 mt-0.5 shrink-0" />
+                            <div>
+                              <span className="font-semibold text-red-700 dark:text-red-400">Row {r.row}</span>
+                              {r.data.serial_no && <span className="text-slate-500 ml-1">(S/N: {r.data.serial_no})</span>}
+                              <span className="text-red-600 dark:text-red-400 ml-2">{r.errors.join('; ')}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {excelPreview.valid?.length === 0 && excelPreview.errors?.length === 0 && (
+                    <div className="text-center py-10 text-slate-400 text-sm">No data rows found in the file.</div>
+                  )}
+                </div>
+
+                {/* Footer buttons */}
+                <div className="px-6 py-4 border-t border-slate-150 dark:border-zinc-800 flex justify-between items-center shrink-0">
+                  <button
+                    onClick={() => { setExcelStep(1); setExcelFile(null); }}
+                    className="px-4 py-2 border border-slate-250 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-300 rounded-lg text-sm font-semibold transition-colors"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    onClick={handleExcelConfirm}
+                    disabled={excelImporting || excelPreview.valid?.length === 0}
+                    className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
+                  >
+                    {excelImporting ? (
+                      <><div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" /> Importing…</>
+                    ) : (
+                      <><CheckCircle className="w-4 h-4" /> Confirm Import ({excelPreview.valid?.length || 0} rows)</>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Step 3: Done */}
+            {excelStep === 3 && excelResult && (
+              <div className="p-10 flex flex-col items-center gap-6">
+                {/* Step Indicators */}
+                <div className="flex items-center gap-2 text-xs text-slate-400">
+                  <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[10px]">1</span> Upload</span>
+                  <span className="w-8 h-px bg-slate-200 dark:bg-zinc-700" />
+                  <span className="flex items-center gap-1"><span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[10px]">2</span> Preview</span>
+                  <span className="w-8 h-px bg-slate-200 dark:bg-zinc-700" />
+                  <span className="flex items-center gap-1 font-semibold text-emerald-600"><span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px]">3</span> Done</span>
+                </div>
+                <div className="w-16 h-16 rounded-full bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-center">
+                  <CheckCircle className="w-8 h-8 text-emerald-600" />
+                </div>
+                <div className="text-center">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">Import Complete!</h3>
+                  <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1">
+                    <span className="font-semibold text-emerald-600">{excelResult.inserted}</span> asset{excelResult.inserted !== 1 ? 's' : ''} imported
+                    {excelResult.skipped > 0 && <>, <span className="font-semibold text-amber-600">{excelResult.skipped}</span> skipped (duplicate serial)</>}.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setShowExcelModal(false)}
+                  className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
+                >
+                  Done
+                </button>
+              </div>
+            )}
+
           </div>
         </div>
       )}

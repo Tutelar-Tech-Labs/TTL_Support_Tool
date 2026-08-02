@@ -1,5 +1,5 @@
 import express from "express";
-import { 
+import {
   getCustomers, 
   createCustomer, 
   updateCustomer, 
@@ -28,9 +28,14 @@ import {
   createCustomerAsset,
   updateCustomerAsset,
   deleteCustomerAsset,
+  deleteMultipleCustomerAssets,
+  importCustomerAssetsFromExcel,
+  confirmCustomerAssetImport,
   createCustomerOemContact,
   updateCustomerOemContact,
-  deleteCustomerOemContact
+  deleteCustomerOemContact,
+  downloadExcelTemplate,
+  exportCustomerAssets
 } from "../controllers/customerController.js";
 import { verifyToken } from "../middlewares/authMiddleware.js";
 
@@ -40,6 +45,7 @@ const router = express.Router();
 router.use(verifyToken);
 
 router.get("/dashboard", getCustomerDashboardInfo);
+router.get("/assets/template", downloadExcelTemplate);
 router.get("/", getCustomers);
 router.post("/", createCustomer);
 router.put("/:id", updateCustomer);
@@ -81,8 +87,14 @@ router.post("/:id/timeline", createCustomerTimeline);
 router.delete("/:id/timeline/:timeId", deleteCustomerTimeline);
 
 // Assets
+// NOTE: import-excel routes MUST come before /:id/assets to avoid Express route conflicts
+// uploadExcel multer is called inside the controller as a Promise (multer v2 compatibility)
+router.post("/:id/assets/import-excel", importCustomerAssetsFromExcel);
+router.post("/:id/assets/import-excel/confirm", confirmCustomerAssetImport);
+router.get("/:id/assets/export", exportCustomerAssets);
 router.post("/:id/assets", createCustomerAsset);
 router.put("/:id/assets/:assetId", updateCustomerAsset);
+router.post("/:id/assets/delete-batch", deleteMultipleCustomerAssets);
 router.delete("/:id/assets/:assetId", deleteCustomerAsset);
 
 // OEM Contacts
