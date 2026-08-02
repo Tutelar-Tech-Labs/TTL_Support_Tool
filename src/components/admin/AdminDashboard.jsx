@@ -262,7 +262,7 @@ export default function AdminDashboard() {
   const uniqueCustomers = ['All', ...getUniqueFilterValues([...registeredCustomers, ...tickets.map(t => t.customer)])];
   const uniqueProducts = ['All', ...getUniqueFilterValues(tickets.map(t => t.product))];
   const uniqueEngineers = ['All', ...getUniqueFilterValues(tickets.map(t => t.assigned_engineer))];
-  const uniqueStatuses = ['All', 'Open', 'In Progress', 'Pending from Customer', 'Pending with Palo Alto TAC', 'Closed'];
+  const uniqueStatuses = ['All', 'Open', 'In Progress', 'Pending Customer', 'Pending TAC', 'Closed'];
 
   const filteredTickets = tickets.filter(t => {
     const matchCustomer = filterCustomer === 'All' || 
@@ -274,7 +274,11 @@ export default function AdminDashboard() {
     
     let matchStatus = true;
     if (filterStatus !== 'All') {
-      const isSameStatus = t.status && formatFilterName(t.status).toLowerCase() === filterStatus.toLowerCase();
+      const statusLower = t.status ? formatFilterName(t.status).toLowerCase() : '';
+      const filterLower = filterStatus.toLowerCase();
+      const isSameStatus = statusLower === filterLower ||
+        (filterStatus === 'Pending Customer' && (statusLower === 'pending from customer' || statusLower === 'pending customer')) ||
+        (filterStatus === 'Pending TAC' && (statusLower === 'pending with palo alto tac' || statusLower === 'pending tac'));
       matchStatus = excludeStatus ? !isSameStatus : isSameStatus;
     }
     const s = searchTicketId.trim().toLowerCase();
@@ -316,7 +320,7 @@ export default function AdminDashboard() {
       "Ticket ID", "Severity", "Ticket Type", "Status", "Technology", "Customer Name",
       "Serial No", "Engineer Name", "Issue Subject", "Issue Description",
       "OEM TAC Involved", "TAC Case No.", "Engineer Remarks", "Problem Resolution",
-      "Open Date", "Close Date", "Comments"
+      "Open Date", "Last Updated Date", "Close Date", "Comments"
     ];
 
     const csvContent = [
@@ -337,6 +341,7 @@ export default function AdminDashboard() {
         `"${(t.engineer_remarks || '').replace(/"/g, '""')}"`,
         `"${(t.problem_resolution || '').replace(/"/g, '""')}"`,
         t.openDate,
+        t.updatedDate || (t.updated_at ? new Date(t.updated_at).toISOString().split('T')[0] : t.openDate),
         t.close_date ? new Date(t.close_date).toISOString().split('T')[0] : '',
         `"${parseComments(t.timeline).replace(/"/g, '""')}"`
       ].join(","))

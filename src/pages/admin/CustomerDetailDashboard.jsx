@@ -126,6 +126,7 @@ export default function CustomerDetailDashboard() {
   });
 
   // Direct Add/Edit/Delete Client Assets CRUD States & Methods
+  const [selectedAssetIds, setSelectedAssetIds] = useState([]);
   const [showAssetModal, setShowAssetModal] = useState(false);
   const [editingAsset, setEditingAsset] = useState(null);
   const [assetModalType, setAssetModalType] = useState("hardware"); // hardware or license
@@ -245,6 +246,7 @@ export default function CustomerDetailDashboard() {
       });
       if (res.ok) {
         toast.success("Client asset deleted successfully");
+        setSelectedAssetIds(prev => prev.filter(aId => aId !== assetId));
         fetchCustomerDetails();
       } else {
         toast.error("Failed to delete asset");
@@ -252,6 +254,79 @@ export default function CustomerDetailDashboard() {
     } catch (err) {
       console.error(err);
       toast.error("Error deleting asset");
+    }
+  };
+
+  const handleToggleSelectAsset = (assetId) => {
+    setSelectedAssetIds(prev => 
+      prev.includes(assetId) ? prev.filter(aId => aId !== assetId) : [...prev, assetId]
+    );
+  };
+
+  const handleToggleSelectAllAssets = (assetsToSelect) => {
+    const assetIds = (assetsToSelect || []).map(a => a.id);
+    if (assetIds.length === 0) return;
+    const allSelected = assetIds.every(aId => selectedAssetIds.includes(aId));
+    if (allSelected) {
+      setSelectedAssetIds(prev => prev.filter(aId => !assetIds.includes(aId)));
+    } else {
+      setSelectedAssetIds(prev => Array.from(new Set([...prev, ...assetIds])));
+    }
+  };
+
+  const handleDeleteSelectedAssets = async () => {
+    if (selectedAssetIds.length === 0) return;
+    if (!window.confirm(`Are you sure you want to delete ${selectedAssetIds.length} selected asset(s)?`)) return;
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${API_URL}/api/customers/${id}/assets/delete-batch`, {
+        method: "POST",
+        headers: { 
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}` 
+        },
+        body: JSON.stringify({ assetIds: selectedAssetIds })
+      });
+      if (res.ok) {
+        toast.success(`${selectedAssetIds.length} asset(s) deleted successfully`);
+        setSelectedAssetIds([]);
+        fetchCustomerDetails();
+      } else {
+        toast.error("Failed to delete selected assets");
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Error deleting selected assets");
+    }
+  };
+
+  const handleDeleteAllAssets = async () => {
+    const totalAssets = customer?.assets?.length || 0;
+    if (totalAssets === 0) {
+      toast.error("No assets to delete");
+      return;
+    }
+    if (!window.confirm(`DANGER: Are you sure you want to delete ALL ${totalAssets} assets for this customer? This action CANNOT be undone!`)) return;
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${API_URL}/api/customers/${id}/assets/delete-batch`, {
+        method: "POST",
+        headers: { 
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}` 
+        },
+        body: JSON.stringify({ deleteAll: true })
+      });
+      if (res.ok) {
+        toast.success("All customer assets deleted successfully");
+        setSelectedAssetIds([]);
+        fetchCustomerDetails();
+      } else {
+        toast.error("Failed to delete all assets");
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Error deleting all assets");
     }
   };
 
@@ -1140,7 +1215,7 @@ export default function CustomerDetailDashboard() {
                       <thead className="bg-slate-50 dark:bg-zinc-800/50 text-xs uppercase text-slate-500 sticky top-0">
                         <tr>
                           <th className="px-4 py-2">Engineer</th>
-                          <th className="px-4 py-2">Hours This Month</th>
+                          <th className="px-4 py-2">Tickets Assigned</th>
                           <th className="px-4 py-2">Last Activity</th>
                         </tr>
                       </thead>
@@ -1148,7 +1223,7 @@ export default function CustomerDetailDashboard() {
                         {customer.employeeUtilization?.map((util, idx) => (
                           <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20">
                             <td className="px-4 py-3 font-semibold text-slate-800 dark:text-slate-200">{util.engineer}</td>
-                            <td className="px-4 py-3 text-slate-655 dark:text-slate-350">{util.hoursThisMonth.toFixed(1)}h</td>
+                            <td className="px-4 py-3 text-slate-600 dark:text-slate-350">{util.ticketsAssigned ?? 0}</td>
                             <td className="px-4 py-3 text-slate-500 font-mono text-xs">
                               {util.lastActivity ? new Date(util.lastActivity).toLocaleDateString() : 'N/A'}
                             </td>
@@ -1156,7 +1231,7 @@ export default function CustomerDetailDashboard() {
                         ))}
                         {(!customer.employeeUtilization || customer.employeeUtilization.length === 0) && (
                           <tr>
-                            <td colSpan="3" className="px-4 py-6 text-center text-slate-400 italic">No engineer utilization logged</td>
+                            <td colSpan="3" className="px-4 py-6 text-center text-slate-400 italic">No ticket activity found for this customer</td>
                           </tr>
                         )}
                       </tbody>
@@ -1682,6 +1757,21 @@ export default function CustomerDetailDashboard() {
                     Hardware Assets
                   </h2>
                   <div className="flex items-center gap-2">
+                    {selectedAssetIds.length > 0 && (
+                      <button
+                        onClick={handleDeleteSelectedAssets}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete Selected ({selectedAssetIds.length})
+                      </button>
+                    )}
+                    <button
+                      onClick={handleDeleteAllAssets}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-bold border border-rose-200 dark:bg-rose-950/20 dark:text-rose-400 dark:border-rose-900/30 cursor-pointer"
+                      title="Delete all assets for this customer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete All Assets
+                    </button>
                     <button
                       onClick={handleExportExcel}
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-705 rounded-lg text-xs font-bold border border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/30 cursor-pointer"
@@ -1707,6 +1797,17 @@ export default function CustomerDetailDashboard() {
                   <table className="w-full text-left text-xs border-collapse min-w-[1700px]">
                     <thead className="sticky top-0 bg-white dark:bg-zinc-900 z-10 shadow-[0_1px_0_0_rgba(226,232,240,1)] dark:shadow-[0_1px_0_0_rgba(63,63,70,1)]">
                       <tr className="bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
+                        <th className="p-3 w-10 text-center">
+                          <input 
+                            type="checkbox"
+                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            checked={
+                              (customer.assets?.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)) || []).length > 0 &&
+                              (customer.assets?.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)) || []).every(a => selectedAssetIds.includes(a.id))
+                            }
+                            onChange={() => handleToggleSelectAllAssets(customer.assets?.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)) || [])}
+                          />
+                        </th>
                         <th className="p-3">OEM</th>
                         <th className="p-3">Asset Name</th>
                         <th className="p-3">Type</th>
@@ -1725,7 +1826,15 @@ export default function CustomerDetailDashboard() {
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
                       {customer.assets?.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)).map((asset) => (
-                        <tr key={asset.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 group">
+                        <tr key={asset.id} className={`hover:bg-slate-50 dark:hover:bg-zinc-850/20 group ${selectedAssetIds.includes(asset.id) ? 'bg-indigo-50/40 dark:bg-indigo-950/20' : ''}`}>
+                          <td className="p-3 text-center">
+                            <input 
+                              type="checkbox"
+                              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                              checked={selectedAssetIds.includes(asset.id)}
+                              onChange={() => handleToggleSelectAsset(asset.id)}
+                            />
+                          </td>
                           <td className="p-3 font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                             <Shield className="w-4 h-4 text-indigo-500" />
                             {asset.oem || "—"}
@@ -1753,10 +1862,10 @@ export default function CustomerDetailDashboard() {
                           <td className="p-3 text-slate-500 max-w-[150px] truncate" title={asset.specs}>{asset.specs || "—"}</td>
                           <td className="p-3 text-right">
                             <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                              <button onClick={() => handleOpenAssetModal('hardware', asset)} className="text-slate-500 hover:text-indigo-650">
+                              <button onClick={() => handleOpenAssetModal('hardware', asset)} className="text-slate-500 hover:text-indigo-650" title="Edit Asset">
                                 <Edit className="w-4 h-4" />
                               </button>
-                              <button onClick={() => handleDeleteAsset(asset.id)} className="text-slate-500 hover:text-red-600">
+                              <button onClick={() => handleDeleteAsset(asset.id)} className="text-slate-500 hover:text-red-600" title="Delete Asset">
                                 <Trash2 className="w-4 h-4" />
                               </button>
                             </div>
@@ -1765,7 +1874,7 @@ export default function CustomerDetailDashboard() {
                       ))}
                       {(!customer.assets || customer.assets.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)).length === 0) && (
                         <tr>
-                          <td colSpan="14" className="p-4 text-center text-slate-400 italic">No hardware assets registered</td>
+                          <td colSpan="15" className="p-4 text-center text-slate-400 italic">No hardware assets registered</td>
                         </tr>
                       )}
                     </tbody>
@@ -1780,6 +1889,21 @@ export default function CustomerDetailDashboard() {
                     Licenses
                   </h2>
                   <div className="flex items-center gap-2">
+                    {selectedAssetIds.length > 0 && (
+                      <button
+                        onClick={handleDeleteSelectedAssets}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-sm transition-all cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete Selected ({selectedAssetIds.length})
+                      </button>
+                    )}
+                    <button
+                      onClick={handleDeleteAllAssets}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-bold border border-rose-200 dark:bg-rose-950/20 dark:text-rose-400 dark:border-rose-900/30 cursor-pointer"
+                      title="Delete all assets for this customer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete All Assets
+                    </button>
                     <button
                       onClick={handleExportExcel}
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-705 rounded-lg text-xs font-bold border border-blue-200 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/30 cursor-pointer"
@@ -1805,6 +1929,17 @@ export default function CustomerDetailDashboard() {
                   <table className="w-full text-left text-xs border-collapse min-w-[1700px]">
                     <thead className="sticky top-0 bg-white dark:bg-zinc-900 z-10 shadow-[0_1px_0_0_rgba(226,232,240,1)] dark:shadow-[0_1px_0_0_rgba(63,63,70,1)]">
                       <tr className="bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
+                        <th className="p-3 w-10 text-center">
+                          <input 
+                            type="checkbox"
+                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            checked={
+                              (customer.assets?.filter(a => a.type === 'Software' || (!a.type && a.license_no)) || []).length > 0 &&
+                              (customer.assets?.filter(a => a.type === 'Software' || (!a.type && a.license_no)) || []).every(a => selectedAssetIds.includes(a.id))
+                            }
+                            onChange={() => handleToggleSelectAllAssets(customer.assets?.filter(a => a.type === 'Software' || (!a.type && a.license_no)) || [])}
+                          />
+                        </th>
                         <th className="p-3">OEM</th>
                         <th className="p-3">Asset Name</th>
                         <th className="p-3">Type</th>
@@ -1823,7 +1958,15 @@ export default function CustomerDetailDashboard() {
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
                       {customer.assets?.filter(a => a.type === 'Software' || (!a.type && a.license_no)).map((asset) => (
-                        <tr key={asset.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 group">
+                        <tr key={asset.id} className={`hover:bg-slate-50 dark:hover:bg-zinc-850/20 group ${selectedAssetIds.includes(asset.id) ? 'bg-indigo-50/40 dark:bg-indigo-950/20' : ''}`}>
+                          <td className="p-3 text-center">
+                            <input 
+                              type="checkbox"
+                              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                              checked={selectedAssetIds.includes(asset.id)}
+                              onChange={() => handleToggleSelectAsset(asset.id)}
+                            />
+                          </td>
                           <td className="p-3 font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                             <ShieldCheck className="w-4 h-4 text-emerald-500" />
                             {asset.oem || "—"}
@@ -1851,10 +1994,10 @@ export default function CustomerDetailDashboard() {
                           <td className="p-3 text-slate-500 max-w-[150px] truncate" title={asset.specs}>{asset.specs || "—"}</td>
                           <td className="p-3 text-right">
                             <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                              <button onClick={() => handleOpenAssetModal('license', asset)} className="text-slate-500 hover:text-indigo-650">
+                              <button onClick={() => handleOpenAssetModal('license', asset)} className="text-slate-500 hover:text-indigo-650" title="Edit License">
                                 <Edit className="w-4 h-4" />
                               </button>
-                              <button onClick={() => handleDeleteAsset(asset.id)} className="text-slate-500 hover:text-red-600">
+                              <button onClick={() => handleDeleteAsset(asset.id)} className="text-slate-500 hover:text-red-600" title="Delete License">
                                 <Trash2 className="w-4 h-4" />
                               </button>
                             </div>
@@ -1863,7 +2006,7 @@ export default function CustomerDetailDashboard() {
                       ))}
                       {(!customer.assets || customer.assets.filter(a => a.type === 'Software' || (!a.type && a.license_no)).length === 0) && (
                         <tr>
-                          <td colSpan="14" className="p-4 text-center text-slate-400 italic">No software licenses registered</td>
+                          <td colSpan="15" className="p-4 text-center text-slate-400 italic">No license assets registered</td>
                         </tr>
                       )}
                     </tbody>

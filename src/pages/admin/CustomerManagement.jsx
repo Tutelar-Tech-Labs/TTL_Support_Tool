@@ -388,7 +388,7 @@ export default function CustomerManagement() {
                       </div>
                     </td>
                     <td className="p-4 align-top">
-                      <div className="flex flex-col gap-2.5 text-[11px] text-slate-900 dark:text-white">
+                      <div className="flex flex-col gap-2.5 text-[11px] text-slate-900 dark:text-white max-h-[260px] overflow-y-auto pr-1.5 custom-scrollbar">
                         {customer.contacts && customer.contacts.length > 0 ? (
                           customer.contacts.map((contact, idx) => (
                             <div key={idx} className={`border-l-2 ${
@@ -406,12 +406,12 @@ export default function CustomerManagement() {
                       </div>
                     </td>
                     <td className="p-4 align-top">
-                      <div className="flex flex-col gap-2 text-[11px] text-slate-900 dark:text-white">
+                      <div className="flex flex-col gap-2 text-[11px] text-slate-900 dark:text-white max-h-[260px] overflow-y-auto pr-1.5 custom-scrollbar">
                         {customer.assets && customer.assets.length > 0 ? (
                           customer.assets.map((asset, idx) => (
                             <div key={idx} className="flex items-center gap-2 font-medium text-slate-800 dark:text-zinc-200">
                               <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${getAssetBulletColor(asset.asset_type)}`}></span>
-                              <span className="truncate">
+                              <span className="truncate" title={`${asset.asset_type}${asset.model_no ? ` - ${asset.model_no}` : ''}${asset.serial_no ? ` (S/N: ${asset.serial_no})` : ''}${asset.license_no ? ` (LIC: ${asset.license_no})` : ''}`}>
                                 <span className="font-semibold text-slate-900 dark:text-white">{asset.asset_type}</span>
                                 {asset.model_no && ` - ${asset.model_no}`}
                                 {asset.serial_no && ` (S/N: ${asset.serial_no})`}

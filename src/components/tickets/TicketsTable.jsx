@@ -63,12 +63,31 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
     const detail = detailsMap[t.id];
     const openDateStr = detail?.ticket?.open_date ?? (t.open_date || t.openDate);
     const closeDateStr = detail?.ticket?.close_date ?? (t.close_date || t.closeDate);
+    const updatedAtStr = detail?.ticket?.updated_at ?? (t.updated_at || t.updatedAt || t.updatedDate);
     const tl = detail?.ticket?.timeline !== undefined
       ? parseTimeline(detail.ticket.timeline)
       : parseTimeline(t.timeline);
 
     const openTime = getTimestamp(openDateStr);
-    const closeTime = getTimestamp(closeDateStr) || null;
+    const closeTime = getTimestamp(closeDateStr) || 0;
+    const updatedAtTime = getTimestamp(updatedAtStr) || 0;
+
+    let latestTs = Math.max(openTime, closeTime, updatedAtTime);
+    if (Array.isArray(tl)) {
+      tl.forEach(entry => {
+        const ts = getTimestamp(entry?.date);
+        if (ts > latestTs) {
+          latestTs = ts;
+        }
+      });
+    }
+
+    let lastUpdatedDate = '-';
+    if (latestTs > 0) {
+      const d = new Date(latestTs);
+      lastUpdatedDate = d.toLocaleDateString('en-CA');
+    }
+
     const endForOpen = closeTime && closeTime > 0 ? closeTime : now;
     const openDurationMs = openTime > 0 ? Math.max(0, endForOpen - openTime) : 0;
 
@@ -81,7 +100,7 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
       const ts = getTimestamp(entry.date);
       if (ts === 0) return;
       const ev = String(entry.event || "");
-      if (ev.includes("Status changed to Pending from Customer")) {
+      if (ev.includes("Pending Customer") || ev.includes("Pending from Customer")) {
         lastPendingCustomerStart = ts;
       } else if (ev.includes("Status changed to In Progress")) {
         lastInProgressStart = ts;
@@ -106,9 +125,10 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
     if (lastPendingCustomerStart) {
       pendingCustomerMs += currentEnd - lastPendingCustomerStart;
     }
-    // If ticket is currently Pending from Customer but the list endpoint provided no timeline at all,
+    // If ticket is currently Pending Customer but the list endpoint provided no timeline at all,
     // approximate start at open time so the table shows a live timer consistent with the details view.
-    if (String(t.status) === 'Pending from Customer' && (!tl || tl.length === 0)) {
+    const isPendingCust = String(t.status) === 'Pending Customer' || String(t.status) === 'Pending from Customer';
+    if (isPendingCust && (!tl || tl.length === 0)) {
       if (openTime > 0) {
         pendingCustomerMs += Math.max(0, currentEnd - openTime);
       }
@@ -117,10 +137,11 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
       pendingTutelarMs += currentEnd - lastInProgressStart;
     }
     const resolutionMs = closeTime && openTime > 0 ? Math.max(0, closeTime - openTime) : 0;
-    const pendingHasValue = pendingCustomerMs > 0 || String(t.status) === 'Pending from Customer';
+    const pendingHasValue = pendingCustomerMs > 0 || isPendingCust;
     return {
       openMs: openDurationMs,
       open: formatDuration(openDurationMs),
+      lastUpdatedDate,
       pendingCustomerMs,
       pendingCustomer: pendingHasValue ? formatDuration(pendingCustomerMs) : 'N/A',
       pendingHasValue,
@@ -147,13 +168,19 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
   const getStatusColor = (status) => {
     switch (status) {
       case 'Open':
-        return 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-900'
+        return 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-900';
       case 'In Progress':
-        return 'bg-purple-100 text-purple-700 border-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:border-purple-900'
+        return 'bg-purple-100 text-purple-700 border-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:border-purple-900';
+      case 'Pending Customer':
+      case 'Pending from Customer':
+        return 'bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/30 dark:text-orange-300 dark:border-orange-900';
+      case 'Pending TAC':
+      case 'Pending with Palo Alto TAC':
+        return 'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-900';
       case 'Closed':
-        return 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600'
+        return 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600';
       default:
-        return 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600'
+        return 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600';
     }
   }
 
@@ -188,7 +215,7 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
                 Open Date
               </th>
               <th className="px-6 py-4 text-left text-xs font-medium text-gray-600 dark:text-slate-400 uppercase tracking-wider">
-                Open Duration
+                Last Updated Date
               </th>
               <th className="px-6 py-4 text-left text-xs font-medium text-gray-600 dark:text-slate-400 uppercase tracking-wider">
                 Pending Customer
@@ -244,10 +271,8 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
                 <td className="px-6 py-4 text-sm text-gray-700 dark:text-slate-300 whitespace-nowrap">
                   {ticket.openDate}
                 </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800 whitespace-nowrap">
-                    {_d.open}
-                  </span>
+                <td className="px-6 py-4 text-sm text-gray-700 dark:text-slate-300 whitespace-nowrap">
+                  {_d.lastUpdatedDate}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
                   <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${

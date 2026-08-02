@@ -431,66 +431,55 @@ export const getCustomerDetails = async (req, res) => {
       [id, cleanCustomerName, `%${cleanCustomerName}%`]
     );
 
-    // Fetch employee utilization from MongoDB Worklogs
+    // Fetch employee utilization from ticket tool activity (timeline events + assignments)
     let employeeUtilization = [];
     try {
-      const today = new Date();
-      const yr = today.getFullYear();
-      const mo = today.getMonth();
-      const startOfMonthStr = `${yr}-${String(mo + 1).padStart(2, '0')}-01`;
-      const lastDayNum = new Date(yr, mo + 1, 0).getDate();
-      const endOfMonthStr = `${yr}-${String(mo + 1).padStart(2, '0')}-${String(lastDayNum).padStart(2, '0')}`;
+      const [utilityTickets] = await db.query(
+        "SELECT assigned_engineer, timeline FROM tickets WHERE customer_id = ? OR TRIM(customer_name) = ? OR customer_name LIKE ?",
+        [id, cleanCustomerName, `%${cleanCustomerName}%`]
+      );
 
-      const ticketRefs = customerTickets
-        .flatMap(t => [t.ticket_number, t.id ? String(t.id) : null])
-        .filter(Boolean);
+      const userMap = {};
 
-      // 2. Build MongoDB query for customerName (case-insensitive regex) OR ticketId in ticketRefs
-      const mongoOrQuery = [];
-      if (cleanCustomerName) {
-        const escapedName = cleanCustomerName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        mongoOrQuery.push({ customerName: new RegExp(escapedName, 'i') });
-
-        const nameParts = cleanCustomerName.split(/\s+/);
-        if (nameParts.length > 1 && nameParts[0].length >= 3) {
-          mongoOrQuery.push({ customerName: new RegExp(nameParts[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') });
+      utilityTickets.forEach(ticket => {
+        // Count tickets assigned per engineer
+        if (ticket.assigned_engineer) {
+          const eng = ticket.assigned_engineer;
+          if (!userMap[eng]) {
+            userMap[eng] = { engineer: eng, ticketsAssigned: 0, activityCount: 0, lastActivity: null };
+          }
+          userMap[eng].ticketsAssigned++;
         }
-      }
 
-      if (ticketRefs.length > 0) {
-        mongoOrQuery.push({ ticketId: { $in: ticketRefs } });
-      }
-
-      if (mongoOrQuery.length > 0) {
-        const logs = await Worklog.find({
-          $or: mongoOrQuery
-        }).populate('userId', 'fullName');
-
-        const userMap = {};
-        logs.forEach(log => {
-          const userId = log.userId?._id?.toString() || 'unknown';
-          const userName = log.userId?.fullName || 'Unknown Engineer';
-          if (!userMap[userId]) {
-            userMap[userId] = {
-              engineer: userName,
-              hoursThisMonth: 0,
-              lastActivity: null
-            };
+        // Parse timeline and aggregate activity per user
+        let timelineEvents = [];
+        try {
+          if (ticket.timeline) {
+            timelineEvents = typeof ticket.timeline === 'string'
+              ? JSON.parse(ticket.timeline)
+              : ticket.timeline;
           }
-          
-          if (log.date >= startOfMonthStr && log.date <= endOfMonthStr) {
-            userMap[userId].hoursThisMonth += (log.durationMinutes || 0) / 60;
+        } catch (e) { /* skip unparseable timelines */ }
+
+        timelineEvents.forEach(entry => {
+          const user = entry.user;
+          if (!user || user === 'System') return; // skip automated/system entries
+          if (!userMap[user]) {
+            userMap[user] = { engineer: user, ticketsAssigned: 0, activityCount: 0, lastActivity: null };
           }
-          
-          if (!userMap[userId].lastActivity || log.date > userMap[userId].lastActivity) {
-            userMap[userId].lastActivity = log.date;
+          userMap[user].activityCount++;
+          if (!userMap[user].lastActivity || entry.date > userMap[user].lastActivity) {
+            userMap[user].lastActivity = entry.date;
           }
         });
-        
-        employeeUtilization = Object.values(userMap);
-      }
-    } catch (mongoErr) {
-      console.error("Error fetching employee utilization from MongoDB:", mongoErr);
+      });
+
+      // Sort by most active (activity count desc, then tickets assigned desc)
+      employeeUtilization = Object.values(userMap).sort(
+        (a, b) => b.activityCount - a.activityCount || b.ticketsAssigned - a.ticketsAssigned
+      );
+    } catch (utilErr) {
+      console.error("Error computing employee utilization from ticket activity:", utilErr);
     }
 
     // Fetch custom categories
@@ -952,6 +941,28 @@ export const deleteCustomerAsset = async (req, res) => {
   }
 };
 
+export const deleteMultipleCustomerAssets = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { assetIds, deleteAll } = req.body;
+
+    if (deleteAll) {
+      const [result] = await db.query("DELETE FROM customer_assets WHERE customer_id = ?", [id]);
+      return res.json({ status: "success", message: `All ${result.affectedRows} asset(s) deleted successfully` });
+    }
+
+    if (!assetIds || !Array.isArray(assetIds) || assetIds.length === 0) {
+      return res.status(400).json({ message: "No asset IDs provided for deletion" });
+    }
+
+    const [result] = await db.query("DELETE FROM customer_assets WHERE id IN (?) AND customer_id = ?", [assetIds, id]);
+    res.json({ status: "success", message: `${result.affectedRows} asset(s) deleted successfully` });
+  } catch (error) {
+    console.error("Delete multiple customer assets error:", error);
+    res.status(500).json({ message: "Server error deleting client assets" });
+  }
+};
+
 
 // --- Customer OEM Contacts CRUD ---
 export const createCustomerOemContact = async (req, res) => {
@@ -1040,14 +1051,27 @@ const parseExcelDate = (val) => {
 };
 
 // --- Status Normaliser ---
-const normaliseStatus = (val) => {
-  if (!val) return { value: 'Active', warning: null };
+const normaliseStatus = (val, expiryDate, licenseNo) => {
+  if (!val) {
+    // Smart auto-detection if no Status column is in Excel:
+    if (expiryDate && new Date(expiryDate) < new Date()) {
+      return { value: 'EOL', warning: 'Auto-assigned EOL because expiry date is in the past' };
+    }
+    if (!licenseNo || String(licenseNo).trim() === '') {
+      return { value: 'pending license', warning: null };
+    }
+    return { value: 'Active', warning: null };
+  }
   const s = String(val).trim().toLowerCase();
   if (['active', 'yes', 'ok', 'live', 'in use', 'running'].includes(s)) return { value: 'Active', warning: null };
   if (['eol', 'end of life', 'end-of-life', 'expired', 'discontinued', 'obsolete'].includes(s)) return { value: 'EOL', warning: null };
   if (['pending license', 'pending', 'unlicensed', 'no license'].includes(s)) return { value: 'pending license', warning: null };
   // Exact match
   if (['Active', 'EOL', 'pending license'].includes(val)) return { value: val, warning: null };
+
+  if (expiryDate && new Date(expiryDate) < new Date()) {
+    return { value: 'EOL', warning: `Unknown status "${val}" — auto-assigned EOL due to past expiry date` };
+  }
   return { value: 'Active', warning: `Unknown status "${val}" — defaulted to Active` };
 };
 
@@ -1168,15 +1192,15 @@ export const importCustomerAssetsFromExcel = async (req, res) => {
       if (typeResult.warning) warnings.push(typeResult.warning);
       mapped.type = typeResult.value;
 
-      // Normalise status
-      const statusResult = normaliseStatus(mapped.status);
-      if (statusResult.warning) warnings.push(statusResult.warning);
-      mapped.status = statusResult.value;
-
       // Normalise expiry_date
       const expiryResult = parseExcelDate(mapped.expiry_date);
       if (expiryResult.warning) warnings.push(expiryResult.warning);
       mapped.expiry_date = expiryResult.value;
+
+      // Normalise status (smart auto-detect based on Excel status column, expiry_date, or license_no)
+      const statusResult = normaliseStatus(mapped.status, mapped.expiry_date, mapped.license_no);
+      if (statusResult.warning) warnings.push(statusResult.warning);
+      mapped.status = statusResult.value;
 
       // Normalise given_date
       const givenResult = parseExcelDate(mapped.given_date);

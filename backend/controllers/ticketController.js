@@ -282,7 +282,7 @@ export const getTickets = async (req, res) => {
     const [tickets] = await db.query(`
       SELECT 
         t.id, t.ticket_number, t.severity, t.status, t.ticket_type, t.customer_name as customer, 
-        t.customer_serial_no, t.technology_domain as product, t.open_date, t.close_date, t.assigned_engineer,
+        t.customer_serial_no, t.technology_domain as product, t.open_date, t.close_date, t.updated_at, t.assigned_engineer,
         t.issue_subject, t.issue_description, t.oem_tac_involved, t.tac_case_number,
         t.engineer_remarks, t.problem_resolution, t.reference_url, t.timeline,
         u.name as created_by_name
@@ -314,9 +314,21 @@ export const getTickets = async (req, res) => {
         }
       }
       
+      let updatedAt = ticket.updated_at;
+      if (updatedAt) {
+        const d = new Date(updatedAt);
+        if (!isNaN(d.getTime())) {
+          const istOffset = 5.5 * 60 * 60 * 1000;
+          updatedAt = new Date(d.getTime() + istOffset).toISOString().split('T')[0];
+        } else {
+          updatedAt = null;
+        }
+      }
+
       return {
         ...ticket,
         openDate: openDate,
+        updatedDate: updatedAt,
         timeline: timeline
       };
     });
@@ -449,7 +461,7 @@ export const updateTicket = async (req, res) => {
         status = ?, severity = ?, issue_subject = ?, issue_description = ?,
         engineer_remarks = ?, problem_resolution = ?, rough_notes = ?,
         oem_tac_involved = ?, tac_case_number = ?, reference_url = ?,
-        ticket_type = ?, technology_domain = ?`;
+        ticket_type = ?, technology_domain = ?, updated_at = NOW()`;
 
     const params = [
       finalStatus, finalSeverity, finalSubject, finalDescription, 
@@ -489,7 +501,7 @@ export const updateTicket = async (req, res) => {
       if (msg.includes('incorrect enum value') || msg.includes('Invalid ENUM value')) {
         await db.query(`
           ALTER TABLE tickets 
-          MODIFY COLUMN status ENUM('Open', 'In Progress', 'Pending from Customer', 'Closed') 
+          MODIFY COLUMN status ENUM('Open', 'In Progress', 'Pending Customer', 'Pending TAC', 'Pending from Customer', 'Pending with Palo Alto TAC', 'Closed') 
           DEFAULT 'Open'
         `);
         const [retryResult] = await db.query(query, params);

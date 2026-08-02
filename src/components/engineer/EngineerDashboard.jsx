@@ -202,7 +202,7 @@ export default function EngineerDashboard() {
   // Unique lists for filter dropdowns (combining registered & ticket customers)
   const uniqueCustomers = ['All', ...getUniqueFilterValues([...registeredCustomers, ...tickets.map(t => t.customer)])];
   const uniqueProducts = ['All', ...getUniqueFilterValues(tickets.map(t => t.product))];
-  const uniqueStatuses = ['All', 'Open', 'In Progress', 'Pending from Customer', 'Pending with Palo Alto TAC', 'Closed'];
+  const uniqueStatuses = ['All', 'Open', 'In Progress', 'Pending Customer', 'Pending TAC', 'Closed'];
 
   // Apply filter to my tickets
   const filteredMyTickets = myTickets.filter(t => {
@@ -212,7 +212,11 @@ export default function EngineerDashboard() {
       (t.product && formatFilterName(t.product).toLowerCase() === filterProduct.toLowerCase());
     let matchStatus = true;
     if (filterStatus !== 'All') {
-      const isSameStatus = t.status && formatFilterName(t.status).toLowerCase() === filterStatus.toLowerCase();
+      const statusLower = t.status ? formatFilterName(t.status).toLowerCase() : '';
+      const filterLower = filterStatus.toLowerCase();
+      const isSameStatus = statusLower === filterLower ||
+        (filterStatus === 'Pending Customer' && (statusLower === 'pending from customer' || statusLower === 'pending customer')) ||
+        (filterStatus === 'Pending TAC' && (statusLower === 'pending with palo alto tac' || statusLower === 'pending tac'));
       matchStatus = excludeStatus ? !isSameStatus : isSameStatus;
     }
     const s = searchTicketId.trim().toLowerCase();

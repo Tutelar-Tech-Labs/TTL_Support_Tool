@@ -28,6 +28,7 @@ import {
   createCustomerAsset,
   updateCustomerAsset,
   deleteCustomerAsset,
+  deleteMultipleCustomerAssets,
   importCustomerAssetsFromExcel,
   confirmCustomerAssetImport,
   createCustomerOemContact,
@@ -93,6 +94,7 @@ router.post("/:id/assets/import-excel/confirm", confirmCustomerAssetImport);
 router.get("/:id/assets/export", exportCustomerAssets);
 router.post("/:id/assets", createCustomerAsset);
 router.put("/:id/assets/:assetId", updateCustomerAsset);
+router.post("/:id/assets/delete-batch", deleteMultipleCustomerAssets);
 router.delete("/:id/assets/:assetId", deleteCustomerAsset);
 
 // OEM Contacts
