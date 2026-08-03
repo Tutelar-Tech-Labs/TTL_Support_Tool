@@ -14,17 +14,19 @@ const CalendarView = ({ refreshTrigger }) => {
   const [displayedLogs, setDisplayedLogs] = useState([]);
   const [allMonthlyLogs, setAllMonthlyLogs] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [currentViewDate, setCurrentViewDate] = useState(new Date());
 
   useEffect(() => {
     loadCalendarData();
-  }, [refreshTrigger]);
+  }, [refreshTrigger, currentViewDate]);
 
   const loadCalendarData = async () => {
     try {
-      // Fetch a wider range (3 months back, 2 months forward) to ensure visibility
-      const today = new Date();
-      const start = format(new Date(today.getFullYear(), today.getMonth() - 3, 1), 'yyyy-MM-dd');
-      const end = format(new Date(today.getFullYear(), today.getMonth() + 3, 0), 'yyyy-MM-dd');
+      // Fetch a range around currentViewDate (3 months back, 3 months forward)
+      const year = currentViewDate.getFullYear();
+      const month = currentViewDate.getMonth();
+      const start = format(new Date(year, month - 3, 1), 'yyyy-MM-dd');
+      const end = format(new Date(year, month + 4, 0), 'yyyy-MM-dd');
 
       const [attendanceRes, worklogsRes, holidayRes] = await Promise.all([
         employeeAPI.getAttendanceByRange(start, end),
@@ -55,11 +57,12 @@ const CalendarView = ({ refreshTrigger }) => {
       const monthlyLogs = worklogsRes.data.worklogs;
       setAllMonthlyLogs(monthlyLogs);
       
+      const currentMonthStr = format(currentViewDate, 'yyyy-MM');
       // If a date was already selected, refresh displayed logs for that date
       if (selectedDate) {
         setDisplayedLogs(monthlyLogs.filter(log => log.date === selectedDate));
       } else {
-        setDisplayedLogs(monthlyLogs);
+        setDisplayedLogs(monthlyLogs.filter(log => log.date.startsWith(currentMonthStr)));
       }
 
       const worklogDates = [...new Set(monthlyLogs.map((log) => log.date))];
@@ -86,6 +89,14 @@ const CalendarView = ({ refreshTrigger }) => {
     }
   };
 
+  const handleDatesSet = (dateInfo) => {
+    const viewDate = dateInfo.view.currentStart;
+    if (format(viewDate, 'yyyy-MM') !== format(currentViewDate, 'yyyy-MM')) {
+      setCurrentViewDate(viewDate);
+      setSelectedDate(null);
+    }
+  };
+
   const handleDateClick = (info) => {
     const clickedDate = info.dateStr;
     selectDate(clickedDate);
@@ -97,9 +108,10 @@ const CalendarView = ({ refreshTrigger }) => {
   };
 
   const selectDate = (date) => {
+    const currentMonthStr = format(currentViewDate, 'yyyy-MM');
     if (selectedDate === date) {
       setSelectedDate(null);
-      setDisplayedLogs(allMonthlyLogs);
+      setDisplayedLogs(allMonthlyLogs.filter(log => log.date.startsWith(currentMonthStr)));
     } else {
       setSelectedDate(date);
       const dayLogs = allMonthlyLogs.filter(log => log.date === date);
@@ -134,9 +146,11 @@ const CalendarView = ({ refreshTrigger }) => {
           <FullCalendar
             plugins={[dayGridPlugin, interactionPlugin]}
             initialView="dayGridMonth"
+            initialDate={currentViewDate}
             events={events}
             dateClick={handleDateClick}
             eventClick={handleEventClick}
+            datesSet={handleDatesSet}
             dayCellClassNames={(arg) => {
               const dateStr = format(arg.date, 'yyyy-MM-dd');
               return dateStr === selectedDate ? 'fc-day-selected' : '';
@@ -171,14 +185,15 @@ const CalendarView = ({ refreshTrigger }) => {
           <h3 className="text-xl font-bold text-dark-900 dark:text-white">
             {selectedDate 
               ? `Worklogs for ${format(new Date(selectedDate), 'MMMM d, yyyy')}`
-              : `All Worklogs (${format(new Date(), 'MMMM yyyy')})`
+              : `All Worklogs (${format(currentViewDate, 'MMMM yyyy')})`
             }
           </h3>
           {selectedDate && (
              <button 
                onClick={() => {
                  setSelectedDate(null);
-                 setDisplayedLogs(allMonthlyLogs);
+                 const currentMonthStr = format(currentViewDate, 'yyyy-MM');
+                 setDisplayedLogs(allMonthlyLogs.filter(log => log.date.startsWith(currentMonthStr)));
                }}
                className="text-sm text-primary-600 hover:text-primary-700 font-medium"
              >
