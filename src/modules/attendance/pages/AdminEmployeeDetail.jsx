@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { format, startOfMonth, endOfMonth } from 'date-fns';
 import DatePicker from 'react-datepicker';
@@ -14,6 +14,7 @@ import 'react-datepicker/dist/react-datepicker.css';
 const AdminEmployeeDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const calendarRef = useRef(null);
   
   const [employee, setEmployee] = useState(null);
   const [worklogs, setWorklogs] = useState([]);
@@ -28,7 +29,25 @@ const AdminEmployeeDetail = () => {
 
   useEffect(() => {
     loadEmployeeData();
+    if (calendarRef.current) {
+      const calendarApi = calendarRef.current.getApi();
+      const currentViewDate = calendarApi.getDate();
+      const selectedYearMonth = format(selectedMonth, 'yyyy-MM');
+      const currentYearMonth = format(currentViewDate, 'yyyy-MM');
+      if (selectedYearMonth !== currentYearMonth) {
+        calendarApi.gotoDate(selectedMonth);
+      }
+    }
   }, [id, selectedMonth]);
+
+  const handleDatesSet = (dateInfo) => {
+    const newMonthDate = dateInfo.view.currentStart;
+    const currentMonthStr = format(selectedMonth, 'yyyy-MM');
+    const newMonthStr = format(newMonthDate, 'yyyy-MM');
+    if (currentMonthStr !== newMonthStr) {
+      setSelectedMonth(newMonthDate);
+    }
+  };
 
   const loadEmployeeData = async () => {
     setIsLoading(true);
@@ -221,11 +240,14 @@ const AdminEmployeeDetail = () => {
           <h2 className="text-2xl font-bold text-dark-900 dark:text-white mb-4">Calendar View</h2>
           <div className="dark:text-slate-200 [&_.fc-theme-standard_td]:dark:border-slate-700 [&_.fc-theme-standard_th]:dark:border-slate-700 [&_.fc-daygrid-day-number]:dark:text-slate-300">
           <FullCalendar
+            ref={calendarRef}
             plugins={[dayGridPlugin]}
             initialView="dayGridMonth"
+            initialDate={selectedMonth}
             events={calendarEvents}
+            datesSet={handleDatesSet}
             headerToolbar={{
-              left: 'prev,next',
+              left: 'prev,next today',
               center: 'title',
               right: 'dayGridMonth',
             }}
