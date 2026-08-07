@@ -6,9 +6,9 @@ on:
       - UAT
 
 env:
-  IMAGE_NAME: frontend
+  IMAGE_NAME: front
   IMAGE_TAG: ${{ github.run_number }}
-  DOCKERHUB_REPO: tutelaradmin/frontend
+  DOCKERHUB_REPO: tutelaradmin/fronT
 
 jobs:
   build:
