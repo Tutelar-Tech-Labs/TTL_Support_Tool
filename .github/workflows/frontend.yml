@@ -21,9 +21,9 @@ jobs:
       - name: Build Frontend Image
         run: |
           docker build \
-            -t tutelaradmin/frontend:${{ github.run_number }} \
+            -t tutelaradmin/frontend-tool:${{ github.run_number }} \
             .
 
       - name: Push Image
         run: |
-          docker push tutelaradmin/frontend:${{ github.run_number }}
+          docker push tutelaradmin/frontend-tool:${{ github.run_number }}
