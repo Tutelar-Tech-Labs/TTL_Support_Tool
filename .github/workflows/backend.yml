@@ -21,10 +21,10 @@ jobs:
       - name: Build Backend Image
         run: |
           docker build \
-            -t tutelaradmin/backend:${{ github.run_number }} \
+            -t tutelaradmin/backend-tool:${{ github.run_number }} \
             -f backend/Dockerfile \
             backend
 
       - name: Push Image
         run: |
-          docker push tutelaradmin/backend:${{ github.run_number }}
+          docker push tutelaradmin/backend-tool:${{ github.run_number }}
