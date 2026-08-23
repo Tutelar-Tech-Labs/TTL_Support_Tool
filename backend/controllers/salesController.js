@@ -22,7 +22,8 @@ export const createOpportunity = async (req, res) => {
       stage_data,
       next_item, dependency, due_date,
       next_actions,
-      notes, activity
+      notes, activity,
+      hold_due_date, hold_remarks, lost_remarks, won_remarks
     } = req.body;
 
     const connection = await db.getConnection();
@@ -38,8 +39,8 @@ export const createOpportunity = async (req, res) => {
           ttl_sales_name, ttl_contact_number, ttl_email, technical_owner,
           product, oem, oem_contact, oem_details, distributor_name, distributor_contact, distributor_contact_person, distributor_email,
           current_stage, stage_status, created_by, next_item, dependency, due_date,
-          notes, activity
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'In Progress', ?, ?, ?, ?, ?, ?)`,
+          notes, activity, hold_due_date, hold_remarks, lost_remarks, won_remarks
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'In Progress', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           opportunity_name, customer_name, customer_address, customer_contact_person, customer_email,
           ttl_sales_name, ttl_contact_number, ttl_email, technical_owner,
@@ -49,7 +50,11 @@ export const createOpportunity = async (req, res) => {
           firstAction.dependency || null,
           firstAction.due_date === "" ? null : (firstAction.due_date || null),
           notes || null,
-          activity || 'Technical'
+          activity || 'Technical',
+          hold_due_date === "" ? null : (hold_due_date || null),
+          hold_remarks || null,
+          lost_remarks || null,
+          won_remarks || null
         ]
       );
 
@@ -123,6 +128,19 @@ export const createOpportunity = async (req, res) => {
 
 export const getOpportunities = async (req, res) => {
   try {
+    // Auto-reactivate hold opportunities past due date
+    try {
+      await db.query(
+        `UPDATE sales_opportunities 
+         SET stage_status = 'In Progress' 
+         WHERE stage_status = 'Hold' 
+           AND hold_due_date IS NOT NULL 
+           AND hold_due_date < CURDATE()`
+      );
+    } catch (autoErr) {
+      console.error("Auto-reactivation warning:", autoErr.message);
+    }
+
     const [opportunities] = await db.query(`
       SELECT 
         s.*,
@@ -153,6 +171,21 @@ export const getOpportunities = async (req, res) => {
 export const getOpportunityById = async (req, res) => {
   try {
     const { id } = req.params;
+
+    // Auto-reactivate if hold due date passed
+    try {
+      await db.query(
+        `UPDATE sales_opportunities 
+         SET stage_status = 'In Progress' 
+         WHERE id = ? 
+           AND stage_status = 'Hold' 
+           AND hold_due_date IS NOT NULL 
+           AND hold_due_date < CURDATE()`,
+        [id]
+      );
+    } catch (autoErr) {
+      console.error("Auto-reactivation warning for single opportunity:", autoErr.message);
+    }
     
     // 1. Fetch Header
     const [opportunities] = await db.query("SELECT * FROM sales_opportunities WHERE id = ?", [id]);
@@ -206,7 +239,8 @@ export const updateOpportunity = async (req, res) => {
       product, oem, oem_contact, oem_details, distributor_name, distributor_contact, distributor_contact_person, distributor_email,
       next_item, dependency, due_date,
       next_actions,
-      notes, activity
+      notes, activity,
+      hold_due_date, hold_remarks, lost_remarks, won_remarks
     } = req.body;
 
     const connection = await db.getConnection();
@@ -225,9 +259,13 @@ export const updateOpportunity = async (req, res) => {
         product, oem, oem_contact, oem_details, distributor_name, distributor_contact, distributor_contact_person, distributor_email,
         current_stage, stage_status,
         notes, activity,
-        next_item: firstAction.next_item === "" ? null : (firstAction.next_item || null),
-        dependency: firstAction.dependency === "" ? null : (firstAction.dependency || null),
-        due_date: firstAction.due_date === "" ? null : (firstAction.due_date || null)
+        next_item: next_item !== undefined ? (firstAction.next_item === "" ? null : (firstAction.next_item || null)) : undefined,
+        dependency: dependency !== undefined ? (firstAction.dependency === "" ? null : (firstAction.dependency || null)) : undefined,
+        due_date: due_date !== undefined ? (firstAction.due_date === "" ? null : (firstAction.due_date || null)) : undefined,
+        hold_due_date: hold_due_date !== undefined ? (hold_due_date === "" ? null : hold_due_date) : undefined,
+        hold_remarks: hold_remarks !== undefined ? (hold_remarks === "" ? null : hold_remarks) : undefined,
+        lost_remarks: lost_remarks !== undefined ? (lost_remarks === "" ? null : lost_remarks) : undefined,
+        won_remarks: won_remarks !== undefined ? (won_remarks === "" ? null : won_remarks) : undefined
       };
 
       for (const [key, value] of Object.entries(headerFields)) {
