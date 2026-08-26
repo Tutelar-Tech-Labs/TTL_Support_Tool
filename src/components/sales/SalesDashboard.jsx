@@ -122,58 +122,6 @@ export default function SalesDashboard() {
           </button>
         </div>
 
-        {/* Next Actions Table */}
-        <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark overflow-hidden">
-          <div className="p-4 border-b border-gray-100 dark:border-servicenow-dark">
-            <h3 className="text-lg font-semibold text-gray-950 dark:text-white">Customer Next Actions &amp; Dependencies</h3>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-50 dark:bg-servicenow-dark">
-                <tr>
-                  {['Customer','Opportunity','Next Action','Dependency','Due Date'].map(h => (
-                    <th key={h} className="px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-450 uppercase tracking-wider">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="dark:bg-servicenow-light divide-y divide-gray-200 dark:divide-slate-700">
-                {safeOpportunities.map((opp) => (
-                  <tr key={opp.id} onClick={() => navigate(`/sales/${opp.id}`)} className="hover:bg-gray-50 dark:hover:bg-servicenow-dark cursor-pointer transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap font-bold text-gray-900 dark:text-white">{opp.customer_name}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700 dark:text-slate-200">{opp.opportunity_name}</td>
-                    <td className="px-6 py-4 text-sm">
-                      {opp.next_item ? <span className="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/20 dark:text-indigo-400 px-2.5 py-1 rounded-md font-bold text-xs">{opp.next_item}</span> : <span className="text-gray-400 italic text-xs">No next action defined</span>}
-                    </td>
-                    <td className="px-6 py-4 text-sm">
-                      {opp.dependency ? <span className="bg-amber-50 text-amber-755 dark:bg-amber-950/20 dark:text-amber-400 px-2.5 py-1 rounded-md font-bold text-xs">{opp.dependency}</span> : <span className="text-gray-450 italic text-xs">—</span>}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500 dark:text-slate-400">
-                      {opp.due_date ? new Date(opp.due_date).toLocaleDateString() : <span className="text-gray-450 italic text-xs">—</span>}
-                    </td>
-                  </tr>
-                ))}
-                {safeOpportunities.length === 0 && <tr><td colSpan="5" className="px-6 py-8 text-center text-gray-500 dark:text-slate-400">No customer opportunities found.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Analytics */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light p-4 rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark col-span-1 md:col-span-2 lg:col-span-1">
-            <h3 className="text-lg font-semibold mb-4 flex items-center gap-2 text-gray-800 dark:text-white"><BarChart2 className="w-5 h-5 text-primary-500" /> Opportunity Stages</h3>
-            <div className="h-64"><ResponsiveContainer width="100%" height="100%"><BarChart data={stageData}><CartesianGrid strokeDasharray="3 3" stroke={chartGridColor} /><XAxis dataKey="name" fontSize={12} stroke={chartTextColor} /><YAxis stroke={chartTextColor} /><Tooltip contentStyle={tooltipStyle} cursor={{ fill: theme === 'dark' ? '#021e2e' : '#f8fafc' }} /><Bar dataKey="value" fill="#6366f1" /></BarChart></ResponsiveContainer></div>
-          </div>
-          <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light p-4 rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark">
-            <h3 className="text-lg font-semibold mb-4 flex items-center gap-2 text-gray-800 dark:text-white"><PieChartIcon className="w-5 h-5 text-green-500" /> By Product</h3>
-            <div className="h-64"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={productData} cx="50%" cy="50%" outerRadius={80} fill="#8884d8" dataKey="value" label>{productData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip contentStyle={tooltipStyle} /><Legend formatter={(v) => <span style={{ color: chartTextColor }}>{v}</span>} /></PieChart></ResponsiveContainer></div>
-          </div>
-          <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light p-4 rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark">
-            <h3 className="text-lg font-semibold mb-4 flex items-center gap-2 text-gray-800 dark:text-white"><TrendingUp className="w-5 h-5 text-orange-500" /> By OEM</h3>
-            <div className="h-64"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={oemData} cx="50%" cy="50%" outerRadius={80} fill="#8884d8" dataKey="value" label>{oemData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip contentStyle={tooltipStyle} /><Legend formatter={(v) => <span style={{ color: chartTextColor }}>{v}</span>} /></PieChart></ResponsiveContainer></div>
-          </div>
-        </div>
-
         {/* Opportunities List */}
         <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark overflow-hidden">
           <div className="p-4 border-b border-gray-100 dark:border-servicenow-dark">
@@ -231,6 +179,58 @@ export default function SalesDashboard() {
                 {opportunities.length === 0 && <tr><td colSpan="6" className="px-6 py-8 text-center text-gray-500 dark:text-slate-400">No opportunities found. Create one to get started.</td></tr>}
               </tbody>
             </table>
+          </div>
+        </div>
+
+        {/* Next Actions Table */}
+        <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark overflow-hidden">
+          <div className="p-4 border-b border-gray-100 dark:border-servicenow-dark">
+            <h3 className="text-lg font-semibold text-gray-950 dark:text-white">Customer Next Actions &amp; Dependencies</h3>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-gray-50 dark:bg-servicenow-dark">
+                <tr>
+                  {['Customer','Opportunity','Next Action','Dependency','Due Date'].map(h => (
+                    <th key={h} className="px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-450 uppercase tracking-wider">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="dark:bg-servicenow-light divide-y divide-gray-200 dark:divide-slate-700">
+                {safeOpportunities.map((opp) => (
+                  <tr key={opp.id} onClick={() => navigate(`/sales/${opp.id}`)} className="hover:bg-gray-50 dark:hover:bg-servicenow-dark cursor-pointer transition-colors">
+                    <td className="px-6 py-4 whitespace-nowrap font-bold text-gray-900 dark:text-white">{opp.customer_name}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700 dark:text-slate-200">{opp.opportunity_name}</td>
+                    <td className="px-6 py-4 text-sm">
+                      {opp.next_item ? <span className="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/20 dark:text-indigo-400 px-2.5 py-1 rounded-md font-bold text-xs">{opp.next_item}</span> : <span className="text-gray-400 italic text-xs">No next action defined</span>}
+                    </td>
+                    <td className="px-6 py-4 text-sm">
+                      {opp.dependency ? <span className="bg-amber-50 text-amber-755 dark:bg-amber-950/20 dark:text-amber-400 px-2.5 py-1 rounded-md font-bold text-xs">{opp.dependency}</span> : <span className="text-gray-450 italic text-xs">—</span>}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500 dark:text-slate-400">
+                      {opp.due_date ? new Date(opp.due_date).toLocaleDateString() : <span className="text-gray-450 italic text-xs">—</span>}
+                    </td>
+                  </tr>
+                ))}
+                {safeOpportunities.length === 0 && <tr><td colSpan="5" className="px-6 py-8 text-center text-gray-500 dark:text-slate-400">No customer opportunities found.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Analytics */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light p-4 rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark col-span-1 md:col-span-2 lg:col-span-1">
+            <h3 className="text-lg font-semibold mb-4 flex items-center gap-2 text-gray-800 dark:text-white"><BarChart2 className="w-5 h-5 text-primary-500" /> Opportunity Stages</h3>
+            <div className="h-64"><ResponsiveContainer width="100%" height="100%"><BarChart data={stageData}><CartesianGrid strokeDasharray="3 3" stroke={chartGridColor} /><XAxis dataKey="name" fontSize={12} stroke={chartTextColor} /><YAxis stroke={chartTextColor} /><Tooltip contentStyle={tooltipStyle} cursor={{ fill: theme === 'dark' ? '#021e2e' : '#f8fafc' }} /><Bar dataKey="value" fill="#6366f1" /></BarChart></ResponsiveContainer></div>
+          </div>
+          <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light p-4 rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark">
+            <h3 className="text-lg font-semibold mb-4 flex items-center gap-2 text-gray-800 dark:text-white"><PieChartIcon className="w-5 h-5 text-green-500" /> By Product</h3>
+            <div className="h-64"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={productData} cx="50%" cy="50%" outerRadius={80} fill="#8884d8" dataKey="value" label>{productData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip contentStyle={tooltipStyle} /><Legend formatter={(v) => <span style={{ color: chartTextColor }}>{v}</span>} /></PieChart></ResponsiveContainer></div>
+          </div>
+          <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light p-4 rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark">
+            <h3 className="text-lg font-semibold mb-4 flex items-center gap-2 text-gray-800 dark:text-white"><TrendingUp className="w-5 h-5 text-orange-500" /> By OEM</h3>
+            <div className="h-64"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={oemData} cx="50%" cy="50%" outerRadius={80} fill="#8884d8" dataKey="value" label>{oemData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip contentStyle={tooltipStyle} /><Legend formatter={(v) => <span style={{ color: chartTextColor }}>{v}</span>} /></PieChart></ResponsiveContainer></div>
           </div>
         </div>
       </div>

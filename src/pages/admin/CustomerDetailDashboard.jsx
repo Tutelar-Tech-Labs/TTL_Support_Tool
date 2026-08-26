@@ -6,7 +6,7 @@ import {
   Plus, Trash2, Edit, Save, Search, ArrowLeft, Calendar, Mail,
   Phone, Briefcase, MapPin, Globe, CheckCircle2, AlertTriangle,
   FileText, Shield, HardDrive, Info, FileSpreadsheet, Upload,
-  X, CheckCircle, AlertCircle, Download, Ticket
+  X, CheckCircle, AlertCircle, Download, Ticket, ClipboardList
 } from "lucide-react";
 import EngineerLayout from "../../components/common/EngineerLayout";
 
@@ -104,6 +104,7 @@ export default function CustomerDetailDashboard() {
     discussion: "",
     internal_notes: "",
     opportunity_name: "",
+    next_action_id: "",
     ticket_number: "",
     actionItems: []
   });
@@ -855,6 +856,7 @@ export default function CustomerDetailDashboard() {
           discussion: "",
           internal_notes: "",
           opportunity_name: "",
+          next_action_id: "",
           ticket_number: "",
           actionItems: []
         });
@@ -2146,6 +2148,16 @@ export default function CustomerDetailDashboard() {
                                     <Ticket className="w-3 h-3 text-sky-500" /> Ticket: {mom.ticket_number}
                                   </span>
                                 )}
+                                {mom.next_action_id && (() => {
+                                  const linkedStep = customer?.opportunities
+                                    ?.flatMap(opp => opp.next_actions || [])
+                                    .find(na => na.id === mom.next_action_id);
+                                  return linkedStep ? (
+                                    <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-semibold text-[11px] border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
+                                      <ClipboardList className="w-3 h-3 text-emerald-500" /> Next Step: {linkedStep.next_item}
+                                    </span>
+                                  ) : null;
+                                })()}
                               </div>
                             )}
                           </div>
@@ -2675,7 +2687,7 @@ export default function CustomerDetailDashboard() {
                   <select
                     className="w-full px-3 py-2 border rounded-lg text-xs bg-white dark:bg-zinc-900 text-slate-800 dark:text-slate-200"
                     value={momForm.opportunity_name || ""}
-                    onChange={e => setMomForm({ ...momForm, opportunity_name: e.target.value })}
+                    onChange={e => setMomForm({ ...momForm, opportunity_name: e.target.value, next_action_id: "" })}
                   >
                     <option value="">-- Select Opportunity (Optional) --</option>
                     {customer?.opportunities?.map((opp) => (
@@ -2702,6 +2714,31 @@ export default function CustomerDetailDashboard() {
                   </select>
                 </div>
               </div>
+
+              {/* Map this meeting to one of the selected opportunity's Next Steps */}
+              {momForm.opportunity_name && (
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Next Step (from Opportunity)</label>
+                  <select
+                    className="w-full px-3 py-2 border rounded-lg text-xs bg-white dark:bg-zinc-900 text-slate-800 dark:text-slate-200"
+                    value={momForm.next_action_id || ""}
+                    onChange={e => setMomForm({ ...momForm, next_action_id: e.target.value })}
+                  >
+                    <option value="">-- Select Next Step (Optional) --</option>
+                    {customer?.opportunities
+                      ?.find(opp => opp.opportunity_name === momForm.opportunity_name)
+                      ?.next_actions?.filter(na => na.next_item)
+                      .map((na) => (
+                        <option key={na.id} value={na.id}>
+                          {na.next_item}{na.due_date ? ` (Due ${new Date(na.due_date).toLocaleDateString()})` : ''}
+                        </option>
+                      ))}
+                  </select>
+                  {(!customer?.opportunities?.find(opp => opp.opportunity_name === momForm.opportunity_name)?.next_actions?.some(na => na.next_item)) && (
+                    <p className="text-[11px] text-slate-400 italic mt-1">This opportunity has no Next Steps logged yet.</p>
+                  )}
+                </div>
+              )}
 
               {/* Add Action Items in MOM */}
               <div className="border-t border-slate-150 dark:border-zinc-800 pt-4 space-y-2">

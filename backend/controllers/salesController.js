@@ -63,10 +63,10 @@ export const createOpportunity = async (req, res) => {
       // Insert multiple next actions
       const actionsList = next_actions && next_actions.length > 0 ? next_actions : (firstAction.next_item || firstAction.dependency || firstAction.due_date ? [firstAction] : []);
       for (const act of actionsList) {
-        if (act.next_item || act.dependency || act.due_date) {
+        if (act.next_item || act.dependency || act.due_date || act.remarks) {
           await connection.query(
-            "INSERT INTO opportunity_next_actions (opportunity_id, next_item, dependency, due_date) VALUES (?, ?, ?, ?)",
-            [opportunityId, act.next_item || null, act.dependency || null, act.due_date === "" ? null : (act.due_date || null)]
+            "INSERT INTO opportunity_next_actions (opportunity_id, next_item, dependency, due_date, remarks) VALUES (?, ?, ?, ?, ?)",
+            [opportunityId, act.next_item || null, act.dependency || null, act.due_date === "" ? null : (act.due_date || null), act.remarks || null]
           );
         }
       }
@@ -196,7 +196,7 @@ export const getOpportunityById = async (req, res) => {
 
     // Fetch multiple next actions
     const [nextActions] = await db.query(
-      "SELECT id, next_item, dependency, due_date FROM opportunity_next_actions WHERE opportunity_id = ? ORDER BY id ASC",
+      "SELECT id, next_item, dependency, due_date, remarks FROM opportunity_next_actions WHERE opportunity_id = ? ORDER BY id ASC",
       [id]
     );
     opportunity.next_actions = nextActions;
@@ -280,16 +280,45 @@ export const updateOpportunity = async (req, res) => {
         await connection.query(`UPDATE sales_opportunities SET ${updates.join(", ")} WHERE id = ?`, params);
       }
 
-      // Sync multiple next actions
+      // Sync multiple next actions (update in place so existing row IDs survive —
+      // MOM records in customer management link to these IDs directly)
       if (next_actions) {
-        await connection.query("DELETE FROM opportunity_next_actions WHERE opportunity_id = ?", [id]);
+        const [existingRows] = await connection.query(
+          "SELECT id FROM opportunity_next_actions WHERE opportunity_id = ?",
+          [id]
+        );
+        const existingIds = new Set(existingRows.map(r => r.id));
+        const keptIds = new Set();
+
         for (const act of next_actions) {
-          if (act.next_item || act.dependency || act.due_date) {
+          if (!(act.next_item || act.dependency || act.due_date || act.remarks)) continue;
+          const dueDate = act.due_date === "" ? null : (act.due_date || null);
+          if (act.id && existingIds.has(act.id)) {
             await connection.query(
-              "INSERT INTO opportunity_next_actions (opportunity_id, next_item, dependency, due_date) VALUES (?, ?, ?, ?)",
-              [id, act.next_item || null, act.dependency || null, act.due_date === "" ? null : (act.due_date || null)]
+              "UPDATE opportunity_next_actions SET next_item = ?, dependency = ?, due_date = ?, remarks = ? WHERE id = ?",
+              [act.next_item || null, act.dependency || null, dueDate, act.remarks || null, act.id]
             );
+            keptIds.add(act.id);
+          } else {
+            const [inserted] = await connection.query(
+              "INSERT INTO opportunity_next_actions (opportunity_id, next_item, dependency, due_date, remarks) VALUES (?, ?, ?, ?, ?)",
+              [id, act.next_item || null, act.dependency || null, dueDate, act.remarks || null]
+            );
+            keptIds.add(inserted.insertId);
           }
+        }
+
+        const removedIds = [...existingIds].filter(rowId => !keptIds.has(rowId));
+        if (removedIds.length > 0) {
+          await connection.query(
+            "DELETE FROM opportunity_next_actions WHERE id IN (?)",
+            [removedIds]
+          );
+          // Meetings that pointed at a deleted next step lose that link
+          await connection.query(
+            "UPDATE customer_moms SET next_action_id = NULL WHERE next_action_id IN (?)",
+            [removedIds]
+          );
         }
       }
 

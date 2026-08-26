@@ -84,6 +84,11 @@ export default function SalesOpportunityView() {
   // Main Tab State
   const [activeMainTab, setActiveMainTab] = useState('details'); // 'details' | 'activity-log'
 
+  // Next Steps remarks panel toggles (keyed by next_actions index)
+  const [openRemarksIndex, setOpenRemarksIndex] = useState({});
+  // When true, the stage details panel shows the Next Steps list instead of a stage's fields
+  const [showNextSteps, setShowNextSteps] = useState(false);
+
   // Activity Log State
   const [logScope, setLogScope] = useState('this'); // 'this' | 'all'
   const [allOpportunities, setAllOpportunities] = useState([]);
@@ -110,7 +115,7 @@ export default function SalesOpportunityView() {
     technical_owner: '', product: '', oem: '', oem_contact: '', oem_details: '',
     distributor_name: '', distributor_contact: '', distributor_email: '', distributor_contact_person: '',
     next_item: '', dependency: '', due_date: '',
-    next_actions: [{ next_item: '', dependency: '', due_date: '' }],
+    next_actions: [{ next_item: '', dependency: '', due_date: '', remarks: '' }],
     hold_due_date: '', hold_remarks: '',
     lost_remarks: '', won_remarks: ''
   });
@@ -573,11 +578,13 @@ export default function SalesOpportunityView() {
         due_date: parseDate(data.due_date) || '',
         next_actions: data.next_actions && data.next_actions.length > 0
           ? data.next_actions.map(act => ({
+              id: act.id || null,
               next_item: act.next_item || '',
               dependency: act.dependency || '',
-              due_date: parseDate(act.due_date) || ''
+              due_date: parseDate(act.due_date) || '',
+              remarks: act.remarks || ''
             }))
-          : [{ next_item: '', dependency: '', due_date: '' }],
+          : [{ next_item: '', dependency: '', due_date: '', remarks: '' }],
         hold_due_date: fetchedHoldDueDate || '',
         hold_remarks: data.hold_remarks || '',
         lost_remarks: data.lost_remarks || '',
@@ -640,7 +647,7 @@ export default function SalesOpportunityView() {
   const handleAddNextAction = () => {
     setHeader(prev => ({
       ...prev,
-      next_actions: [...(prev.next_actions || []), { next_item: '', dependency: '', due_date: '' }]
+      next_actions: [...(prev.next_actions || []), { next_item: '', dependency: '', due_date: '', remarks: '' }]
     }));
   };
 
@@ -1045,22 +1052,28 @@ export default function SalesOpportunityView() {
       "Commercial", "Ordering", "Implementation", "Invoice"
     ];
     
+    const nextStepsCount = (header.next_actions || []).filter(a => a.next_item).length;
+
     return (
       <div className="flex items-center justify-between mb-8 overflow-x-auto pb-4">
         {stages.map((name, idx) => {
           const step = idx + 1;
-          const isActive = activeStage === step;
-          const isCompleted = step < activeStage; 
+          const isActive = !showNextSteps && activeStage === step;
+          const isCompleted = step < activeStage;
           const isLocked = step > maxStage;
 
           return (
-            <div 
-              key={step} 
+            <div
+              key={step}
               className={`flex flex-col items-center min-w-[120px] relative cursor-pointer ${isLocked ? 'opacity-50' : ''}`}
-              onClick={() => !isLocked && setActiveStage(step)}
+              onClick={() => {
+                if (isLocked) return;
+                setActiveStage(step);
+                setShowNextSteps(false);
+              }}
             >
               <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold mb-2 transition-colors text-xs
-                ${isActive ? 'bg-primary-600 text-white' : 
+                ${isActive ? 'bg-primary-600 text-white' :
                   isCompleted ? 'bg-green-500 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-500 dark:text-gray-400'}`}
               >
                 {getStagePercentage(step)}%
@@ -1074,6 +1087,21 @@ export default function SalesOpportunityView() {
             </div>
           );
         })}
+
+        {/* Next Steps pill — beside the stages, mirrors their circle + label layout */}
+        <div
+          className="flex flex-col items-center min-w-[120px] relative cursor-pointer"
+          onClick={() => setShowNextSteps(true)}
+        >
+          <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold mb-2 transition-colors text-xs
+            ${showNextSteps ? 'bg-primary-600 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-500 dark:text-gray-400'}`}
+          >
+            <ClipboardList className="w-4 h-4" />
+          </div>
+          <span className={`text-xs font-medium text-center ${showNextSteps ? 'text-primary-600 dark:text-primary-400' : 'text-gray-500 dark:text-gray-400'}`}>
+            Next Steps{nextStepsCount > 0 ? ` (${nextStepsCount})` : ''}
+          </span>
+        </div>
       </div>
     );
   };
@@ -1394,78 +1422,6 @@ export default function SalesOpportunityView() {
                 </div>
               </div>
 
-              {/* Next Steps / Milestone Section */}
-              <div className="border-t dark:border-slate-700 pt-4 mt-4">
-                <div className="flex justify-between items-center mb-3">
-                  <h3 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase">Next Steps / Milestones</h3>
-                  <button
-                    type="button"
-                    onClick={handleAddNextAction}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-605 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 dark:text-indigo-400 rounded-lg text-xs font-semibold transition-colors"
-                  >
-                    <span>+ Add Next Action</span>
-                  </button>
-                </div>
-                
-                <div className="space-y-4">
-                  {(header.next_actions || []).map((act, index) => (
-                    <div key={index} className="p-4 border border-gray-100 dark:border-slate-700 bg-gray-50/50 dark:bg-servicenow-dark/20 rounded-xl space-y-3 relative">
-                      {header.next_actions.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveNextAction(index)}
-                          className="absolute top-2 right-2 text-red-500 hover:text-red-705 dark:text-red-400 dark:hover:text-red-300 text-xs font-semibold transition-colors p-1"
-                          title="Remove action"
-                        >
-                          Remove
-                        </button>
-                      )}
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Next Item</label>
-                        <input
-                          placeholder="Enter next action item"
-                          value={act.next_item || ''}
-                          onChange={(e) => handleNextActionChange(index, 'next_item', e.target.value)}
-                          className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm"
-                        />
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Dependency</label>
-                          <select
-                            value={act.dependency || ''}
-                            onChange={(e) => handleNextActionChange(index, 'dependency', e.target.value)}
-                            className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all text-sm bg-white"
-                          >
-                            <option value="">Select Employee Dependency</option>
-                            {users.map(u => (
-                              <option key={u.id} value={u.name}>{u.name}</option>
-                            ))}
-                            {act.dependency && !users.some(u => u.name === act.dependency) && (
-                              <option value={act.dependency}>{act.dependency}</option>
-                            )}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Due Date</label>
-                          <input
-                            type="date"
-                            value={act.due_date || ''}
-                            onChange={(e) => handleNextActionChange(index, 'due_date', e.target.value)}
-                            className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all text-sm"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {(!header.next_actions || header.next_actions.length === 0) && (
-                    <div className="text-center py-4 text-xs text-gray-400 italic bg-gray-50 dark:bg-servicenow-dark/10 border border-dashed border-gray-200 dark:border-slate-700 rounded-lg">
-                      No next action items added. Click "+ Add Next Action" to add one.
-                    </div>
-                  )}
-                </div>
-              </div>
-
             </div>
           </div>
         </div>
@@ -1475,26 +1431,120 @@ export default function SalesOpportunityView() {
 
         {/* 3. STAGE DETAILS PANEL */}
         <div className="bg-white dark:bg-servicenow-light p-6 rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark min-h-[400px]">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-bold text-gray-800 dark:text-white">
-              Stage {activeStage}: {
-                ["Qualification & Discovery", "Tech Presentation", "POC / POV", "Commercial", "Ordering", "Implementation", "Invoice"][activeStage-1]
-              }
-            </h2>
-            <div className="flex gap-2">
-               {/* Advance Button */}
-               <button 
-                 onClick={handleNextStage}
-                 disabled={activeStage === 7}
-                 className="bg-green-600 text-white px-4 py-2 rounded flex items-center gap-2 disabled:opacity-50"
-               >
-                 Next Stage <ChevronRight className="w-4 h-4" />
-               </button>
+          {showNextSteps ? (
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-xl font-bold text-gray-800 dark:text-white">Next Steps</h2>
+              <button
+                type="button"
+                onClick={handleAddNextAction}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-605 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 dark:text-indigo-400 rounded-lg text-xs font-semibold transition-colors"
+              >
+                <span>+ Add Next Action</span>
+              </button>
             </div>
-          </div>
+          ) : (
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-xl font-bold text-gray-800 dark:text-white">
+                Stage {activeStage}: {
+                  ["Qualification & Discovery", "Tech Presentation", "POC / POV", "Commercial", "Ordering", "Implementation", "Invoice"][activeStage-1]
+                }
+              </h2>
+              <div className="flex gap-2">
+                 {/* Advance Button */}
+                 <button
+                   onClick={handleNextStage}
+                   disabled={activeStage === 7}
+                   className="bg-green-600 text-white px-4 py-2 rounded flex items-center gap-2 disabled:opacity-50"
+                 >
+                   Next Stage <ChevronRight className="w-4 h-4" />
+                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* NEXT STEPS CONTENT */}
+          {showNextSteps && (
+            <div className="space-y-4">
+              {(header.next_actions || []).map((act, index) => (
+                <div key={index} className="p-4 border border-gray-100 dark:border-slate-700 bg-gray-50/50 dark:bg-servicenow-dark/20 rounded-xl space-y-3 relative">
+                  {header.next_actions.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveNextAction(index)}
+                      className="absolute top-2 right-2 text-red-500 hover:text-red-705 dark:text-red-400 dark:hover:text-red-300 text-xs font-semibold transition-colors p-1"
+                      title="Remove action"
+                    >
+                      Remove
+                    </button>
+                  )}
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Next Item</label>
+                    <input
+                      placeholder="Enter next action item"
+                      value={act.next_item || ''}
+                      onChange={(e) => handleNextActionChange(index, 'next_item', e.target.value)}
+                      className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Dependency</label>
+                      <select
+                        value={act.dependency || ''}
+                        onChange={(e) => handleNextActionChange(index, 'dependency', e.target.value)}
+                        className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all text-sm bg-white"
+                      >
+                        <option value="">Select Employee Dependency</option>
+                        {users.map(u => (
+                          <option key={u.id} value={u.name}>{u.name}</option>
+                        ))}
+                        {act.dependency && !users.some(u => u.name === act.dependency) && (
+                          <option value={act.dependency}>{act.dependency}</option>
+                        )}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Due Date</label>
+                      <input
+                        type="date"
+                        value={act.due_date || ''}
+                        onChange={(e) => handleNextActionChange(index, 'due_date', e.target.value)}
+                        className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setOpenRemarksIndex(prev => ({ ...prev, [index]: !prev[index] }))}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-gray-100 dark:bg-servicenow-dark dark:hover:bg-servicenow border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-semibold transition-colors"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      {act.remarks ? 'View / Edit Remarks' : 'Add Remarks'}
+                    </button>
+                    {(openRemarksIndex[index] || act.remarks) && (
+                      <textarea
+                        placeholder="Enter remarks for this next step..."
+                        value={act.remarks || ''}
+                        onChange={(e) => handleNextActionChange(index, 'remarks', e.target.value)}
+                        className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg mt-2 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm h-20 resize-none"
+                      />
+                    )}
+                  </div>
+                </div>
+              ))}
+              {(!header.next_actions || header.next_actions.length === 0) && (
+                <div className="text-center py-4 text-xs text-gray-400 italic bg-gray-50 dark:bg-servicenow-dark/10 border border-dashed border-gray-200 dark:border-slate-700 rounded-lg">
+                  No next action items added. Click "+ Add Next Action" to add one.
+                </div>
+              )}
+            </div>
+          )}
 
           {/* DYNAMIC FORM CONTENT BASED ON STAGE */}
-          
+          {!showNextSteps && (
+          <>
           {/* STAGE 1 */}
           {activeStage === 1 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1864,6 +1914,8 @@ export default function SalesOpportunityView() {
                <YesNoSelect label="Thanks Mail Closure (From Customer / OEM)" stage={7} field="thanks_mail_closure" value={stageData.stage7.thanks_mail_closure} />
                <YesNoSelect label="Recognition Internal Mail" stage={7} field="recognition_internal_mail" value={stageData.stage7.recognition_internal_mail} />
             </div>
+          )}
+          </>
           )}
 
         </div>
