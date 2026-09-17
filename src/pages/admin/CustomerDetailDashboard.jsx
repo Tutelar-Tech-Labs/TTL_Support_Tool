@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -6,9 +6,26 @@ import {
   Plus, Trash2, Edit, Save, Search, ArrowLeft, Calendar, Mail,
   Phone, Briefcase, MapPin, Globe, CheckCircle2, AlertTriangle,
   FileText, Shield, HardDrive, Info, FileSpreadsheet, Upload,
-  X, CheckCircle, AlertCircle, Download, Ticket
+  X, CheckCircle, AlertCircle, Download, Ticket, ClipboardList
 } from "lucide-react";
 import EngineerLayout from "../../components/common/EngineerLayout";
+
+const ASSET_SEARCH_COLUMNS = [
+  { label: "All", key: null },
+  { label: "OEM", key: "oem" },
+  { label: "Asset Name", key: "asset_name" },
+  { label: "Type", key: "type" },
+  { label: "Model", key: "model_no" },
+  { label: "Serial Number", key: "serial_no" },
+  { label: "Licenses", key: "license_no" },
+  { label: "Expiry Date", key: "expiry_date" },
+  { label: "Location", key: "location" },
+  { label: "Status", key: "status" },
+  { label: "Manual", key: "manual" },
+  { label: "OEM Account 1", key: "oem_account_number" },
+  { label: "OEM Account 2", key: "oem_account_number_2" },
+  { label: "Specs & Notes", key: "specs" }
+];
 
 export default function CustomerDetailDashboard() {
   const { id } = useParams();
@@ -104,6 +121,7 @@ export default function CustomerDetailDashboard() {
     discussion: "",
     internal_notes: "",
     opportunity_name: "",
+    next_action_id: "",
     ticket_number: "",
     actionItems: []
   });
@@ -127,6 +145,10 @@ export default function CustomerDetailDashboard() {
 
   // Direct Add/Edit/Delete Client Assets CRUD States & Methods
   const [selectedAssetIds, setSelectedAssetIds] = useState([]);
+  const [hwSearchColumn, setHwSearchColumn] = useState("All");
+  const [hwSearchTerm, setHwSearchTerm] = useState("");
+  const [licSearchColumn, setLicSearchColumn] = useState("All");
+  const [licSearchTerm, setLicSearchTerm] = useState("");
   const [showAssetModal, setShowAssetModal] = useState(false);
   const [editingAsset, setEditingAsset] = useState(null);
   const [assetModalType, setAssetModalType] = useState("hardware"); // hardware or license
@@ -493,6 +515,72 @@ export default function CustomerDetailDashboard() {
     fetchCustomerDetails();
   }, [id]);
 
+  // Hardware Assets search
+  const hardwareAssets = useMemo(
+    () => customer?.assets?.filter(a => a.type === "Hardware" || (!a.type && !a.license_no)) || [],
+    [customer]
+  );
+
+  const filteredHardwareAssets = useMemo(() => {
+    const term = hwSearchTerm.trim().toLowerCase();
+    if (!term) return hardwareAssets;
+    const activeColumns = hwSearchColumn === "All"
+      ? ASSET_SEARCH_COLUMNS.filter(c => c.key)
+      : ASSET_SEARCH_COLUMNS.filter(c => c.label === hwSearchColumn);
+    return hardwareAssets.filter(asset =>
+      activeColumns.some(({ key }) => String(asset[key] ?? "").toLowerCase().includes(term))
+    );
+  }, [hardwareAssets, hwSearchColumn, hwSearchTerm]);
+
+  const hwSearchSuggestions = useMemo(() => {
+    const term = hwSearchTerm.trim().toLowerCase();
+    if (!term) return [];
+    const activeColumns = hwSearchColumn === "All"
+      ? ASSET_SEARCH_COLUMNS.filter(c => c.key)
+      : ASSET_SEARCH_COLUMNS.filter(c => c.label === hwSearchColumn);
+    const values = new Set();
+    hardwareAssets.forEach(asset => {
+      activeColumns.forEach(({ key }) => {
+        const val = asset[key];
+        if (val && String(val).toLowerCase().includes(term)) values.add(String(val));
+      });
+    });
+    return Array.from(values).slice(0, 10);
+  }, [hardwareAssets, hwSearchColumn, hwSearchTerm]);
+
+  // License Assets search
+  const licenseAssets = useMemo(
+    () => customer?.assets?.filter(a => a.type === "Software" || (!a.type && a.license_no)) || [],
+    [customer]
+  );
+
+  const filteredLicenseAssets = useMemo(() => {
+    const term = licSearchTerm.trim().toLowerCase();
+    if (!term) return licenseAssets;
+    const activeColumns = licSearchColumn === "All"
+      ? ASSET_SEARCH_COLUMNS.filter(c => c.key)
+      : ASSET_SEARCH_COLUMNS.filter(c => c.label === licSearchColumn);
+    return licenseAssets.filter(asset =>
+      activeColumns.some(({ key }) => String(asset[key] ?? "").toLowerCase().includes(term))
+    );
+  }, [licenseAssets, licSearchColumn, licSearchTerm]);
+
+  const licSearchSuggestions = useMemo(() => {
+    const term = licSearchTerm.trim().toLowerCase();
+    if (!term) return [];
+    const activeColumns = licSearchColumn === "All"
+      ? ASSET_SEARCH_COLUMNS.filter(c => c.key)
+      : ASSET_SEARCH_COLUMNS.filter(c => c.label === licSearchColumn);
+    const values = new Set();
+    licenseAssets.forEach(asset => {
+      activeColumns.forEach(({ key }) => {
+        const val = asset[key];
+        if (val && String(val).toLowerCase().includes(term)) values.add(String(val));
+      });
+    });
+    return Array.from(values).slice(0, 10);
+  }, [licenseAssets, licSearchColumn, licSearchTerm]);
+
   if (loading) {
     return (
       <EngineerLayout>
@@ -855,6 +943,7 @@ export default function CustomerDetailDashboard() {
           discussion: "",
           internal_notes: "",
           opportunity_name: "",
+          next_action_id: "",
           ticket_number: "",
           actionItems: []
         });
@@ -1107,7 +1196,9 @@ export default function CustomerDetailDashboard() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-                          {customer.opportunities?.map((opp) => (
+                          {customer.opportunities?.map((opp) => {
+                            const pendingActions = (opp.next_actions || []).filter(act => !act.completed);
+                            return (
                             <tr key={opp.id} className="hover:bg-slate-50 dark:hover:bg-zinc-850/20 text-slate-750 dark:text-slate-255 align-top">
                               <td className="px-4 py-3 font-semibold text-indigo-600 dark:text-indigo-400">
                                 <Link to={`/sales/${opp.id}`} className="hover:underline">
@@ -1116,8 +1207,8 @@ export default function CustomerDetailDashboard() {
                               </td>
                               <td className="px-4 py-3">
                                 <div className="space-y-2">
-                                  {opp.next_actions && opp.next_actions.length > 0 ? (
-                                    opp.next_actions.map((act, idx) => (
+                                  {pendingActions.length > 0 ? (
+                                    pendingActions.map((act, idx) => (
                                       <div key={idx} className="h-6 flex items-center">
                                         {act.next_item ? (
                                           <span className="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/20 dark:text-indigo-400 px-2 py-0.5 rounded font-medium text-[11px]">
@@ -1135,8 +1226,8 @@ export default function CustomerDetailDashboard() {
                               </td>
                               <td className="px-4 py-3">
                                 <div className="space-y-2">
-                                  {opp.next_actions && opp.next_actions.length > 0 ? (
-                                    opp.next_actions.map((act, idx) => (
+                                  {pendingActions.length > 0 ? (
+                                    pendingActions.map((act, idx) => (
                                       <div key={idx} className="h-6 flex items-center">
                                         {act.dependency ? (
                                           <span className="bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400 px-2 py-0.5 rounded font-medium text-[11px]">
@@ -1154,8 +1245,8 @@ export default function CustomerDetailDashboard() {
                               </td>
                               <td className="px-4 py-3">
                                 <div className="space-y-2">
-                                  {opp.next_actions && opp.next_actions.length > 0 ? (
-                                    opp.next_actions.map((act, idx) => (
+                                  {pendingActions.length > 0 ? (
+                                    pendingActions.map((act, idx) => (
                                       <div key={idx} className="h-6 flex items-center font-mono text-slate-500 dark:text-slate-400 text-[11px] whitespace-nowrap">
                                         {act.due_date ? new Date(act.due_date).toLocaleDateString() : <span className="text-slate-400 italic">—</span>}
                                       </div>
@@ -1166,7 +1257,8 @@ export default function CustomerDetailDashboard() {
                                 </div>
                               </td>
                             </tr>
-                          ))}
+                            );
+                          })}
                           {(!customer.opportunities || customer.opportunities.length === 0) && (
                             <tr>
                               <td colSpan="4" className="px-4 py-6 text-center text-slate-455 italic">
@@ -1793,19 +1885,57 @@ export default function CustomerDetailDashboard() {
                   </div>
                 </div>
 
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={hwSearchColumn}
+                    onChange={(e) => setHwSearchColumn(e.target.value)}
+                    className="text-xs rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                  >
+                    {ASSET_SEARCH_COLUMNS.map(c => (
+                      <option key={c.label} value={c.label}>{c.label}</option>
+                    ))}
+                  </select>
+                  <div className="relative flex-1 min-w-[220px] max-w-sm">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      list="hw-asset-search-suggestions"
+                      value={hwSearchTerm}
+                      onChange={(e) => setHwSearchTerm(e.target.value)}
+                      placeholder={hwSearchColumn === "All" ? "Search all columns…" : `Search ${hwSearchColumn}…`}
+                      className="w-full pl-8 pr-8 py-2 text-xs rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                    />
+                    <datalist id="hw-asset-search-suggestions">
+                      {hwSearchSuggestions.map(s => <option key={s} value={s} />)}
+                    </datalist>
+                    {hwSearchTerm && (
+                      <button
+                        onClick={() => setHwSearchTerm("")}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                        title="Clear search"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  {hwSearchTerm && (
+                    <span className="text-[11px] text-slate-450">{filteredHardwareAssets.length} of {hardwareAssets.length} match</span>
+                  )}
+                </div>
+
                 <div className="overflow-auto max-h-[530px] border border-slate-200 dark:border-zinc-800 rounded-xl">
                   <table className="w-full text-left text-xs border-collapse min-w-[1700px]">
                     <thead className="sticky top-0 bg-white dark:bg-zinc-900 z-10 shadow-[0_1px_0_0_rgba(226,232,240,1)] dark:shadow-[0_1px_0_0_rgba(63,63,70,1)]">
                       <tr className="bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
                         <th className="p-3 w-10 text-center">
-                          <input 
+                          <input
                             type="checkbox"
                             className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                             checked={
-                              (customer.assets?.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)) || []).length > 0 &&
-                              (customer.assets?.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)) || []).every(a => selectedAssetIds.includes(a.id))
+                              filteredHardwareAssets.length > 0 &&
+                              filteredHardwareAssets.every(a => selectedAssetIds.includes(a.id))
                             }
-                            onChange={() => handleToggleSelectAllAssets(customer.assets?.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)) || [])}
+                            onChange={() => handleToggleSelectAllAssets(filteredHardwareAssets)}
                           />
                         </th>
                         <th className="p-3">OEM</th>
@@ -1825,7 +1955,7 @@ export default function CustomerDetailDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-                      {customer.assets?.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)).map((asset) => (
+                      {filteredHardwareAssets.map((asset) => (
                         <tr key={asset.id} className={`hover:bg-slate-50 dark:hover:bg-zinc-850/20 group ${selectedAssetIds.includes(asset.id) ? 'bg-indigo-50/40 dark:bg-indigo-950/20' : ''}`}>
                           <td className="p-3 text-center">
                             <input 
@@ -1872,9 +2002,11 @@ export default function CustomerDetailDashboard() {
                           </td>
                         </tr>
                       ))}
-                      {(!customer.assets || customer.assets.filter(a => a.type === 'Hardware' || (!a.type && !a.license_no)).length === 0) && (
+                      {filteredHardwareAssets.length === 0 && (
                         <tr>
-                          <td colSpan="15" className="p-4 text-center text-slate-400 italic">No hardware assets registered</td>
+                          <td colSpan="15" className="p-4 text-center text-slate-400 italic">
+                            {hardwareAssets.length === 0 ? "No hardware assets registered" : "No assets match your search"}
+                          </td>
                         </tr>
                       )}
                     </tbody>
@@ -1925,19 +2057,57 @@ export default function CustomerDetailDashboard() {
                   </div>
                 </div>
 
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={licSearchColumn}
+                    onChange={(e) => setLicSearchColumn(e.target.value)}
+                    className="text-xs rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                  >
+                    {ASSET_SEARCH_COLUMNS.map(c => (
+                      <option key={c.label} value={c.label}>{c.label}</option>
+                    ))}
+                  </select>
+                  <div className="relative flex-1 min-w-[220px] max-w-sm">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      list="lic-asset-search-suggestions"
+                      value={licSearchTerm}
+                      onChange={(e) => setLicSearchTerm(e.target.value)}
+                      placeholder={licSearchColumn === "All" ? "Search all columns…" : `Search ${licSearchColumn}…`}
+                      className="w-full pl-8 pr-8 py-2 text-xs rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                    />
+                    <datalist id="lic-asset-search-suggestions">
+                      {licSearchSuggestions.map(s => <option key={s} value={s} />)}
+                    </datalist>
+                    {licSearchTerm && (
+                      <button
+                        onClick={() => setLicSearchTerm("")}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                        title="Clear search"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  {licSearchTerm && (
+                    <span className="text-[11px] text-slate-450">{filteredLicenseAssets.length} of {licenseAssets.length} match</span>
+                  )}
+                </div>
+
                 <div className="overflow-auto max-h-[530px] border border-slate-200 dark:border-zinc-800 rounded-xl">
                   <table className="w-full text-left text-xs border-collapse min-w-[1700px]">
                     <thead className="sticky top-0 bg-white dark:bg-zinc-900 z-10 shadow-[0_1px_0_0_rgba(226,232,240,1)] dark:shadow-[0_1px_0_0_rgba(63,63,70,1)]">
                       <tr className="bg-slate-50 dark:bg-zinc-800/40 text-xs uppercase text-slate-500">
                         <th className="p-3 w-10 text-center">
-                          <input 
+                          <input
                             type="checkbox"
                             className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                             checked={
-                              (customer.assets?.filter(a => a.type === 'Software' || (!a.type && a.license_no)) || []).length > 0 &&
-                              (customer.assets?.filter(a => a.type === 'Software' || (!a.type && a.license_no)) || []).every(a => selectedAssetIds.includes(a.id))
+                              filteredLicenseAssets.length > 0 &&
+                              filteredLicenseAssets.every(a => selectedAssetIds.includes(a.id))
                             }
-                            onChange={() => handleToggleSelectAllAssets(customer.assets?.filter(a => a.type === 'Software' || (!a.type && a.license_no)) || [])}
+                            onChange={() => handleToggleSelectAllAssets(filteredLicenseAssets)}
                           />
                         </th>
                         <th className="p-3">OEM</th>
@@ -1957,7 +2127,7 @@ export default function CustomerDetailDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
-                      {customer.assets?.filter(a => a.type === 'Software' || (!a.type && a.license_no)).map((asset) => (
+                      {filteredLicenseAssets.map((asset) => (
                         <tr key={asset.id} className={`hover:bg-slate-50 dark:hover:bg-zinc-850/20 group ${selectedAssetIds.includes(asset.id) ? 'bg-indigo-50/40 dark:bg-indigo-950/20' : ''}`}>
                           <td className="p-3 text-center">
                             <input 
@@ -2004,9 +2174,11 @@ export default function CustomerDetailDashboard() {
                           </td>
                         </tr>
                       ))}
-                      {(!customer.assets || customer.assets.filter(a => a.type === 'Software' || (!a.type && a.license_no)).length === 0) && (
+                      {filteredLicenseAssets.length === 0 && (
                         <tr>
-                          <td colSpan="15" className="p-4 text-center text-slate-400 italic">No license assets registered</td>
+                          <td colSpan="15" className="p-4 text-center text-slate-400 italic">
+                            {licenseAssets.length === 0 ? "No license assets registered" : "No licenses match your search"}
+                          </td>
                         </tr>
                       )}
                     </tbody>
@@ -2091,6 +2263,7 @@ export default function CustomerDetailDashboard() {
               {/* Sub-tabs Row */}
               <div className="flex gap-2 border-b border-slate-200 dark:border-zinc-800 pb-2">
                 {[
+                  { id: "next-steps", label: "Next Steps" },
                   { id: "mom", label: "MOM" },
                   { id: "action-items", label: "Action Items" },
                   { id: "internal-notes", label: "Internal Notes" }
@@ -2107,6 +2280,64 @@ export default function CustomerDetailDashboard() {
                   </button>
                 ))}
               </div>
+
+              {/* Next Steps Sub-tab */}
+              {notesSubTab === "next-steps" && (() => {
+                const pendingSteps = (customer.opportunities || []).flatMap(opp =>
+                  (opp.next_actions || [])
+                    .filter(na => na.next_item && !na.completed)
+                    .map(na => ({ ...na, opportunity_id: opp.id, opportunity_name: opp.opportunity_name }))
+                );
+                return (
+                  <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-4">
+                    <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                      Pending Next Steps (from Sales)
+                    </h2>
+                    <div className="space-y-3">
+                      {pendingSteps.map((na) => (
+                        <div key={na.id} className="border border-slate-200 dark:border-zinc-800 rounded-xl p-4 flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <Link to={`/sales/${na.opportunity_id}`} className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
+                              <Briefcase className="w-3 h-3" /> {na.opportunity_name}
+                            </Link>
+                            <p className="text-sm font-semibold text-slate-800 dark:text-white">{na.next_item}</p>
+                            <div className="flex flex-wrap gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                              {na.dependency && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 font-semibold">
+                                  Dependency: {na.dependency}
+                                </span>
+                              )}
+                              {na.due_date && (
+                                <span className="font-mono">Due {new Date(na.due_date).toLocaleDateString()}</span>
+                              )}
+                            </div>
+                            {na.remarks && (
+                              <p className="text-xs text-slate-500 dark:text-slate-400 italic mt-1">{na.remarks}</p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMomForm(prev => ({
+                                ...prev,
+                                opportunity_name: na.opportunity_name,
+                                next_action_id: na.id
+                              }));
+                              setShowMomModal(true);
+                            }}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/20 dark:hover:bg-indigo-950/40 dark:text-indigo-400 rounded-lg text-xs font-bold transition-colors whitespace-nowrap"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> Log Meeting
+                          </button>
+                        </div>
+                      ))}
+                      {pendingSteps.length === 0 && (
+                        <p className="text-sm text-slate-400 italic">No pending next steps from sales opportunities.</p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* MOM Sub-tab */}
               {notesSubTab === "mom" && (
@@ -2146,6 +2377,16 @@ export default function CustomerDetailDashboard() {
                                     <Ticket className="w-3 h-3 text-sky-500" /> Ticket: {mom.ticket_number}
                                   </span>
                                 )}
+                                {mom.next_action_id && (() => {
+                                  const linkedStep = customer?.opportunities
+                                    ?.flatMap(opp => opp.next_actions || [])
+                                    .find(na => na.id === mom.next_action_id);
+                                  return linkedStep ? (
+                                    <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-semibold text-[11px] border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
+                                      <ClipboardList className="w-3 h-3 text-emerald-500" /> Next Step: {linkedStep.next_item}
+                                    </span>
+                                  ) : null;
+                                })()}
                               </div>
                             )}
                           </div>
@@ -2675,7 +2916,7 @@ export default function CustomerDetailDashboard() {
                   <select
                     className="w-full px-3 py-2 border rounded-lg text-xs bg-white dark:bg-zinc-900 text-slate-800 dark:text-slate-200"
                     value={momForm.opportunity_name || ""}
-                    onChange={e => setMomForm({ ...momForm, opportunity_name: e.target.value })}
+                    onChange={e => setMomForm({ ...momForm, opportunity_name: e.target.value, next_action_id: "" })}
                   >
                     <option value="">-- Select Opportunity (Optional) --</option>
                     {customer?.opportunities?.map((opp) => (
@@ -2702,6 +2943,31 @@ export default function CustomerDetailDashboard() {
                   </select>
                 </div>
               </div>
+
+              {/* Map this meeting to one of the selected opportunity's Next Steps */}
+              {momForm.opportunity_name && (
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Next Step (from Opportunity)</label>
+                  <select
+                    className="w-full px-3 py-2 border rounded-lg text-xs bg-white dark:bg-zinc-900 text-slate-800 dark:text-slate-200"
+                    value={momForm.next_action_id || ""}
+                    onChange={e => setMomForm({ ...momForm, next_action_id: e.target.value })}
+                  >
+                    <option value="">-- Select Next Step (Optional) --</option>
+                    {customer?.opportunities
+                      ?.find(opp => opp.opportunity_name === momForm.opportunity_name)
+                      ?.next_actions?.filter(na => na.next_item && !na.completed)
+                      .map((na) => (
+                        <option key={na.id} value={na.id}>
+                          {na.next_item}{na.due_date ? ` (Due ${new Date(na.due_date).toLocaleDateString()})` : ''}
+                        </option>
+                      ))}
+                  </select>
+                  {(!customer?.opportunities?.find(opp => opp.opportunity_name === momForm.opportunity_name)?.next_actions?.some(na => na.next_item && !na.completed)) && (
+                    <p className="text-[11px] text-slate-400 italic mt-1">This opportunity has no Next Steps logged yet.</p>
+                  )}
+                </div>
+              )}
 
               {/* Add Action Items in MOM */}
               <div className="border-t border-slate-150 dark:border-zinc-800 pt-4 space-y-2">

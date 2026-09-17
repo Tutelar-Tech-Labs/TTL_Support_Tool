@@ -418,7 +418,7 @@ export const getCustomerDetails = async (req, res) => {
 
     for (const opp of opportunities) {
       const [actions] = await db.query(
-        "SELECT id, next_item, dependency, due_date FROM opportunity_next_actions WHERE opportunity_id = ? ORDER BY id ASC",
+        "SELECT id, next_item, dependency, due_date, remarks, completed FROM opportunity_next_actions WHERE opportunity_id = ? ORDER BY id ASC",
         [opp.id]
       );
       opp.next_actions = actions;
@@ -695,13 +695,13 @@ export const createCustomerMom = async (req, res) => {
   const connection = await db.getConnection();
   try {
     const { id } = req.params;
-    const { meeting_title, meeting_date, participants, discussion, ai_summary, internal_notes, opportunity_name, ticket_number, actionItems } = req.body;
+    const { meeting_title, meeting_date, participants, discussion, ai_summary, internal_notes, opportunity_name, next_action_id, ticket_number, actionItems } = req.body;
 
     await connection.beginTransaction();
 
     const [momResult] = await connection.query(
-      "INSERT INTO customer_moms (customer_id, meeting_title, meeting_date, participants, discussion, ai_summary, internal_notes, opportunity_name, ticket_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [id, meeting_title, parseDateOnly(meeting_date), participants || null, discussion || null, ai_summary || null, internal_notes || null, opportunity_name || null, ticket_number || null]
+      "INSERT INTO customer_moms (customer_id, meeting_title, meeting_date, participants, discussion, ai_summary, internal_notes, opportunity_name, next_action_id, ticket_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [id, meeting_title, parseDateOnly(meeting_date), participants || null, discussion || null, ai_summary || null, internal_notes || null, opportunity_name || null, next_action_id || null, ticket_number || null]
     );
     const momId = momResult.insertId;
 
@@ -750,10 +750,10 @@ export const deleteCustomerMom = async (req, res) => {
 export const updateCustomerMom = async (req, res) => {
   try {
     const { id, momId } = req.params;
-    const { meeting_title, meeting_date, participants, discussion, ai_summary, internal_notes, opportunity_name, ticket_number } = req.body;
+    const { meeting_title, meeting_date, participants, discussion, ai_summary, internal_notes, opportunity_name, next_action_id, ticket_number } = req.body;
     await db.query(
-      `UPDATE customer_moms 
-       SET meeting_title = ?, meeting_date = ?, participants = ?, discussion = ?, ai_summary = ?, internal_notes = ?, opportunity_name = ?, ticket_number = ? 
+      `UPDATE customer_moms
+       SET meeting_title = ?, meeting_date = ?, participants = ?, discussion = ?, ai_summary = ?, internal_notes = ?, opportunity_name = ?, next_action_id = ?, ticket_number = ?
        WHERE id = ? AND customer_id = ?`,
       [
         meeting_title,
@@ -763,6 +763,7 @@ export const updateCustomerMom = async (req, res) => {
         ai_summary || null,
         internal_notes || null,
         opportunity_name || null,
+        next_action_id || null,
         ticket_number || null,
         momId,
         id

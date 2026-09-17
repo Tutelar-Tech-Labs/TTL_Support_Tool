@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import toast from 'react-hot-toast';
 import EngineerLayout from "../common/EngineerLayout";
-import { Save, Upload, CheckCircle, AlertCircle, Lock, ChevronRight, Calendar, FileText, Clock, ArrowLeft } from "lucide-react";
+import { Save, Upload, CheckCircle, AlertCircle, Lock, ChevronRight, Calendar, FileText, Clock, ArrowLeft, ClipboardList, Plus, Edit2, Trash2, X, Trophy, XCircle, Pause } from "lucide-react";
 import { isSuperAdmin } from "../../utils/superAdmin";
 
 const STAGE_KEYS = {
@@ -80,6 +80,32 @@ export default function SalesOpportunityView() {
 
   const userEmail = localStorage.getItem("userEmail");
   const isSuperAdminUser = isSuperAdmin(userEmail);
+
+  // Main Tab State
+  const [activeMainTab, setActiveMainTab] = useState('details'); // 'details' | 'activity-log'
+
+  // Next Steps remarks panel toggles (keyed by next_actions index)
+  const [openRemarksIndex, setOpenRemarksIndex] = useState({});
+  // When true, the stage details panel shows the Next Steps list instead of a stage's fields
+  const [showNextSteps, setShowNextSteps] = useState(false);
+
+  // Activity Log State
+  const [logScope, setLogScope] = useState('this'); // 'this' | 'all'
+  const [allOpportunities, setAllOpportunities] = useState([]);
+  const [activityLogs, setActivityLogs] = useState([]);
+  const [activityContacts, setActivityContacts] = useState([]);
+  const [showActivityModal, setShowActivityModal] = useState(false);
+  const [editingLog, setEditingLog] = useState(null);
+  const [logForm, setLogForm] = useState({
+    activity_date: new Date().toISOString().split('T')[0],
+    sales_engineer_id: '',
+    technical_engineer_id: '',
+    customer_person: '',
+    stage: 1,
+    activity: 'Technical',
+    notes: ''
+  });
+  const [savingLog, setSavingLog] = useState(false);
   
   // Header State
   const [header, setHeader] = useState({
@@ -89,7 +115,9 @@ export default function SalesOpportunityView() {
     technical_owner: '', product: '', oem: '', oem_contact: '', oem_details: '',
     distributor_name: '', distributor_contact: '', distributor_email: '', distributor_contact_person: '',
     next_item: '', dependency: '', due_date: '',
-    next_actions: [{ next_item: '', dependency: '', due_date: '' }]
+    next_actions: [{ next_item: '', dependency: '', due_date: '', remarks: '', completed: false }],
+    hold_due_date: '', hold_remarks: '',
+    lost_remarks: '', won_remarks: ''
   });
 
   // Stage Data State (JSON structure)
@@ -162,6 +190,12 @@ export default function SalesOpportunityView() {
 
   const [stageStatus, setStageStatus] = useState('In Progress');
 
+  const [showHoldModal, setShowHoldModal] = useState(false);
+  const [showLostModal, setShowLostModal] = useState(false);
+  const [holdForm, setHoldForm] = useState({ hold_due_date: '', hold_remarks: '' });
+  const [lostForm, setLostForm] = useState({ lost_remarks: '' });
+  const [savingStatusAction, setSavingStatusAction] = useState(false);
+
   const getStagePercentage = (stageNum) => {
     const stageKey = `stage${stageNum}`;
     const keys = STAGE_KEYS[stageKey];
@@ -180,11 +214,7 @@ export default function SalesOpportunityView() {
     return Math.round((completedCount / keys.length) * 100);
   };
 
-  useEffect(() => {
-    if (isEditMode) {
-      fetchOpportunity();
-    }
-  }, [id]);
+
 
   useEffect(() => {
     const fetchCustomersAndUsers = async () => {
@@ -214,6 +244,238 @@ export default function SalesOpportunityView() {
     };
     fetchCustomersAndUsers();
   }, []);
+
+  const fetchActivityLogs = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      if (isEditMode) {
+        const res = await fetch(`${API_URL}/api/sales/${id}/activity-log`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setActivityLogs(data.logs || []);
+          setActivityContacts(data.contacts || []);
+        }
+      }
+
+      const resAll = await fetch(`${API_URL}/api/sales`);
+      if (resAll.ok) {
+        const dataAll = await resAll.json();
+        setAllOpportunities(Array.isArray(dataAll) ? dataAll : []);
+      }
+    } catch (err) {
+      console.error("Error fetching activity logs:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (isEditMode && id) {
+      fetchOpportunity();
+    }
+    fetchActivityLogs();
+  }, [id]); // eslint-disable-line
+
+  const getDisplayLogs = () => {
+    if (logScope === 'all') {
+      return allOpportunities.map(opp => ({
+        id: `opp_${opp.id}`,
+        opportunity_id: opp.id,
+        activity_date: opp.created_at || new Date().toISOString().split('T')[0],
+        opportunity_name: opp.opportunity_name,
+        customer_name: opp.customer_name,
+        sales_engineer_name: opp.ttl_sales_name || '—',
+        technical_engineer_name: opp.technical_owner || '—',
+        customer_person: opp.customer_contact_person || '—',
+        stage: opp.current_stage || 1,
+        activity: opp.activity || 'Technical',
+        notes: opp.notes || '—',
+        isOpportunitySummary: true,
+        oppRaw: opp
+      }));
+    }
+
+    const primaryLog = {
+      id: 'primary',
+      opportunity_id: id,
+      activity_date: header.created_at || new Date().toISOString().split('T')[0],
+      opportunity_name: header.opportunity_name,
+      customer_name: header.customer_name,
+      sales_engineer_name: header.ttl_sales_name || '—',
+      technical_engineer_name: header.technical_owner || '—',
+      customer_person: header.customer_contact_person || '—',
+      stage: activeStage || header.current_stage || 1,
+      activity: header.activity || 'Technical',
+      notes: header.notes || '—',
+      isPrimary: true
+    };
+
+    if (!activityLogs || activityLogs.length === 0) {
+      return [primaryLog];
+    }
+
+    return [primaryLog, ...activityLogs];
+  };
+
+  const displayLogs = getDisplayLogs();
+
+  const openAddLogModal = () => {
+    const salesUser = users.find(u => u.name === header.ttl_sales_name);
+    const techUser = users.find(u => u.name === header.technical_owner);
+    setEditingLog(null);
+    setLogForm({
+      activity_date: new Date().toISOString().split('T')[0],
+      sales_engineer_id: salesUser ? salesUser.id : '',
+      technical_engineer_id: techUser ? techUser.id : '',
+      customer_person: header.customer_contact_person || '',
+      stage: activeStage || 1,
+      activity: 'Technical',
+      notes: ''
+    });
+    setShowActivityModal(true);
+  };
+
+  const openEditLogModal = (log) => {
+    setEditingLog(log);
+
+    const salesName = log.sales_engineer_name || header.ttl_sales_name;
+    const techName = log.technical_engineer_name || header.technical_owner;
+    const salesUser = users.find(u => u.name === salesName);
+    const techUser = users.find(u => u.name === techName);
+
+    setLogForm({
+      activity_date: log.activity_date ? log.activity_date.split('T')[0] : new Date().toISOString().split('T')[0],
+      sales_engineer_id: log.sales_engineer_id || (salesUser ? salesUser.id : ''),
+      technical_engineer_id: log.technical_engineer_id || (techUser ? techUser.id : ''),
+      customer_person: log.customer_person && log.customer_person !== '—' ? log.customer_person : '',
+      stage: log.stage || activeStage || 1,
+      activity: log.activity && log.activity !== '—' ? log.activity : 'Technical',
+      notes: log.notes && log.notes !== '—' ? log.notes : ''
+    });
+    setShowActivityModal(true);
+  };
+
+  const handleSaveActivityLog = async (e) => {
+    e.preventDefault();
+    setSavingLog(true);
+    try {
+      const token = localStorage.getItem("token");
+      
+      if (editingLog && editingLog.isPrimary) {
+        const salesUser = users.find(u => String(u.id) === String(logForm.sales_engineer_id));
+        const techUser = users.find(u => String(u.id) === String(logForm.technical_engineer_id));
+
+        const payload = {
+          ...header,
+          ttl_sales_name: salesUser ? salesUser.name : header.ttl_sales_name,
+          technical_owner: techUser ? techUser.name : header.technical_owner,
+          customer_contact_person: logForm.customer_person,
+          current_stage: logForm.stage,
+          activity: logForm.activity,
+          notes: logForm.notes,
+          stage_data: stageData,
+          created_by: localStorage.getItem("userId")
+        };
+
+        const res = await fetch(`${API_URL}/api/sales/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify(payload)
+        });
+
+        if (res.ok) {
+          toast.success("Activity log entry updated!");
+          setShowActivityModal(false);
+          fetchOpportunity();
+          fetchActivityLogs();
+        } else {
+          const data = await res.json();
+          toast.error(data.message || "Failed to update activity log");
+        }
+      } else if (editingLog && editingLog.isOpportunitySummary) {
+        const salesUser = users.find(u => String(u.id) === String(logForm.sales_engineer_id));
+        const techUser = users.find(u => String(u.id) === String(logForm.technical_engineer_id));
+
+        const payload = {
+          ...editingLog.oppRaw,
+          ttl_sales_name: salesUser ? salesUser.name : editingLog.oppRaw.ttl_sales_name,
+          technical_owner: techUser ? techUser.name : editingLog.oppRaw.technical_owner,
+          customer_contact_person: logForm.customer_person,
+          current_stage: logForm.stage,
+          activity: logForm.activity,
+          notes: logForm.notes
+        };
+
+        const res = await fetch(`${API_URL}/api/sales/${editingLog.opportunity_id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify(payload)
+        });
+
+        if (res.ok) {
+          toast.success("Opportunity activity log updated!");
+          setShowActivityModal(false);
+          fetchActivityLogs();
+        } else {
+          const data = await res.json();
+          toast.error(data.message || "Failed to update opportunity log");
+        }
+      } else {
+        const oppTargetId = (editingLog && editingLog.opportunity_id) || id;
+        if (!oppTargetId) {
+          toast.error("Please save the opportunity first.");
+          return;
+        }
+        const url = editingLog && editingLog.id && editingLog.id !== 'primary'
+          ? `${API_URL}/api/sales/${oppTargetId}/activity-log/${editingLog.id}`
+          : `${API_URL}/api/sales/${oppTargetId}/activity-log`;
+        const method = (editingLog && editingLog.id && editingLog.id !== 'primary') ? 'PUT' : 'POST';
+
+        const res = await fetch(url, {
+          method,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify(logForm)
+        });
+
+        if (res.ok) {
+          toast.success(editingLog ? "Activity log entry updated!" : "Activity log entry added!");
+          setShowActivityModal(false);
+          fetchActivityLogs();
+        } else {
+          const data = await res.json();
+          toast.error(data.message || "Failed to save activity log");
+        }
+      }
+    } catch (err) {
+      console.error("Error saving activity log:", err);
+      toast.error("Error saving activity log");
+    } finally {
+      setSavingLog(false);
+    }
+  };
+
+  const handleDeleteActivityLog = async (logId) => {
+    if (!window.confirm("Are you sure you want to delete this activity log entry?")) return;
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${API_URL}/api/sales/${id}/activity-log/${logId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        toast.success("Activity log entry deleted!");
+        fetchActivityLogs();
+      } else {
+        toast.error("Failed to delete activity log entry");
+      }
+    } catch (err) {
+      console.error("Error deleting activity log:", err);
+      toast.error("Error deleting activity log");
+    }
+  };
 
   // Polling for Approval Status
   useEffect(() => {
@@ -250,36 +512,84 @@ export default function SalesOpportunityView() {
       const res = await fetch(`${API_URL}/api/sales/${id}`);
       const data = await res.json();
       
-      // Populate Header
+      // Helper to get LOCAL date as YYYY-MM-DD (not UTC!)
+      const getLocalDateStr = (d = new Date()) => {
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+      };
+
+      const parseDate = (val) => {
+        if (!val) return null;
+        const s = typeof val === 'string' && val.includes('T') ? val.split('T')[0] : String(val).split('T')[0];
+        return s;
+      };
+
+      const fetchedHoldDueDate = parseDate(data.hold_due_date);
+      const currentStatus = data.stage_status;
+      const todayLocal = getLocalDateStr();
+
+      // Backend already runs auto-reactivation in getOpportunityById using CURDATE().
+      // We only do an additional safety check here using LOCAL date.
+      // If backend already reactivated, data.stage_status will already be 'In Progress'.
+      let resolvedStatus = currentStatus;
+      let needClientSideReactivation = false;
+
+      if (currentStatus === 'Hold' && fetchedHoldDueDate && fetchedHoldDueDate < todayLocal) {
+        resolvedStatus = 'In Progress';
+        needClientSideReactivation = true;
+      }
+
+      if (needClientSideReactivation) {
+        try {
+          const token = localStorage.getItem("token");
+          await fetch(`${API_URL}/api/sales/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ stage_status: 'In Progress' })
+          });
+          toast.success("Hold period ended. Opportunity reactivated to In Progress!");
+        } catch (e) {
+          console.error("Error auto-reactivating hold opportunity:", e);
+        }
+      }
+
       setHeader({
-        ...header, // Keep defaults and overwrite
-        opportunity_name: data.opportunity_name,
-        customer_name: data.customer_name,
-        customer_address: data.customer_address,
-        customer_contact_person: data.customer_contact_person,
-        customer_email: data.customer_email,
-        ttl_sales_name: data.ttl_sales_name,
-        ttl_contact_number: data.ttl_contact_number,
-        ttl_email: data.ttl_email,
-        technical_owner: data.technical_owner,
-        product: data.product,
-        oem: data.oem,
-        oem_contact: data.oem_contact,
-        oem_details: data.oem_details,
-        distributor_name: data.distributor_name,
-        distributor_contact: data.distributor_contact,
-        distributor_email: data.distributor_email,
+        opportunity_name: data.opportunity_name || '',
+        customer_name: data.customer_name || '',
+        customer_address: data.customer_address || '',
+        customer_contact_person: data.customer_contact_person || '',
+        customer_email: data.customer_email || '',
+        ttl_sales_name: data.ttl_sales_name || '',
+        ttl_contact_number: data.ttl_contact_number || '',
+        ttl_email: data.ttl_email || '',
+        technical_owner: data.technical_owner || '',
+        product: data.product || '',
+        oem: data.oem || '',
+        oem_contact: data.oem_contact || '',
+        oem_details: data.oem_details || '',
+        distributor_name: data.distributor_name || '',
+        distributor_contact: data.distributor_contact || '',
+        distributor_email: data.distributor_email || '',
         distributor_contact_person: data.distributor_contact_person || '',
         next_item: data.next_item || '',
         dependency: data.dependency || '',
-        due_date: data.due_date ? data.due_date.split('T')[0] : '',
+        due_date: parseDate(data.due_date) || '',
         next_actions: data.next_actions && data.next_actions.length > 0
           ? data.next_actions.map(act => ({
+              id: act.id || null,
               next_item: act.next_item || '',
               dependency: act.dependency || '',
-              due_date: act.due_date ? act.due_date.split('T')[0] : ''
+              due_date: parseDate(act.due_date) || '',
+              remarks: act.remarks || '',
+              completed: !!act.completed
             }))
-          : [{ next_item: '', dependency: '', due_date: '' }]
+          : [{ next_item: '', dependency: '', due_date: '', remarks: '', completed: false }],
+        hold_due_date: fetchedHoldDueDate || '',
+        hold_remarks: data.hold_remarks || '',
+        lost_remarks: data.lost_remarks || '',
+        won_remarks: data.won_remarks || ''
       });
 
       // Populate Stages safely to avoid null/undefined
@@ -304,7 +614,7 @@ export default function SalesOpportunityView() {
       const stageParam = new URLSearchParams(window.location.search).get('stage');
       setActiveStage(stageParam ? parseInt(stageParam) : (data.current_stage || 1));
       setMaxStage(7); // Always keep all stages unlocked
-      setStageStatus(data.stage_status);
+      setStageStatus(resolvedStatus);
 
       // Fetch Approval Status
       try {
@@ -338,16 +648,44 @@ export default function SalesOpportunityView() {
   const handleAddNextAction = () => {
     setHeader(prev => ({
       ...prev,
-      next_actions: [...(prev.next_actions || []), { next_item: '', dependency: '', due_date: '' }]
+      next_actions: [...(prev.next_actions || []), { next_item: '', dependency: '', due_date: '', remarks: '', completed: false }]
     }));
   };
 
-  const handleRemoveNextAction = (index) => {
-    setHeader(prev => {
-      const actions = [...(prev.next_actions || [])];
-      actions.splice(index, 1);
-      return { ...prev, next_actions: actions };
-    });
+  const handleRemoveNextAction = async (index) => {
+    const currentActions = header.next_actions || [];
+    const updatedActions = [...currentActions];
+    updatedActions.splice(index, 1);
+    setHeader(prev => ({ ...prev, next_actions: updatedActions }));
+
+    if (!id) return; // Unsaved opportunity - nothing to persist yet
+
+    try {
+      const token = localStorage.getItem("token");
+      const payload = {
+        ...header,
+        next_actions: updatedActions,
+        stage_data: stageData,
+        created_by: localStorage.getItem("userId")
+      };
+      const res = await fetch(`${API_URL}/api/sales/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        toast.success("Next action removed");
+        fetchOpportunity();
+      } else {
+        const data = await res.json();
+        toast.error(data.message || "Failed to remove next action");
+        setHeader(prev => ({ ...prev, next_actions: currentActions }));
+      }
+    } catch (err) {
+      console.error("Error removing next action:", err);
+      toast.error("Error removing next action");
+      setHeader(prev => ({ ...prev, next_actions: currentActions }));
+    }
   };
 
   const handleNextActionChange = (index, field, value) => {
@@ -356,6 +694,44 @@ export default function SalesOpportunityView() {
       actions[index] = { ...actions[index], [field]: value };
       return { ...prev, next_actions: actions };
     });
+  };
+
+  const handleToggleActionComplete = async (index) => {
+    const currentActions = header.next_actions || [];
+    const target = currentActions[index];
+    if (!target) return;
+
+    const updatedActions = currentActions.map((act, i) => i === index ? { ...act, completed: !act.completed } : act);
+    setHeader(prev => ({ ...prev, next_actions: updatedActions }));
+
+    if (!id) return; // Unsaved opportunity - nothing to persist yet
+
+    try {
+      const token = localStorage.getItem("token");
+      const payload = {
+        ...header,
+        next_actions: updatedActions,
+        stage_data: stageData,
+        created_by: localStorage.getItem("userId")
+      };
+      const res = await fetch(`${API_URL}/api/sales/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        toast.success(updatedActions[index].completed ? "Next action marked complete" : "Next action reopened");
+        fetchOpportunity();
+      } else {
+        const data = await res.json();
+        toast.error(data.message || "Failed to update next action");
+        setHeader(prev => ({ ...prev, next_actions: currentActions }));
+      }
+    } catch (err) {
+      console.error("Error toggling next action completion:", err);
+      toast.error("Error updating next action");
+      setHeader(prev => ({ ...prev, next_actions: currentActions }));
+    }
   };
 
   const handleStageDataChange = (stage, field, value) => {
@@ -469,11 +845,14 @@ export default function SalesOpportunityView() {
       : `${API_URL}/api/sales`;
     const method = isEditMode ? 'PUT' : 'POST';
 
+    // Explicit status/hold/lost/won field protection: never override if already preserved in payload
+    const safePayload = { ...payload };
+
     try {
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(safePayload)
       });
       const data = await res.json();
       
@@ -483,12 +862,22 @@ export default function SalesOpportunityView() {
           const next = activeStage + 1;
           setActiveStage(next);
           setMaxStage(Math.max(maxStage, next));
-          setStageStatus('In Progress');
+          if (safePayload.stage_status === 'Won' || safePayload.stage_status === 'Lost') {
+            setStageStatus(safePayload.stage_status);
+          } else {
+            setStageStatus(safePayload.stage_status || 'In Progress');
+          }
         } else {
           toast.success("Progress saved! (Draft)");
+          if (safePayload.stage_status) {
+            setStageStatus(safePayload.stage_status);
+          }
         }
-        
-        if (!isEditMode && data.opportunityId) {
+
+        // For existing opportunities, refetch from DB to ensure all dates/statuses match server state
+        if (isEditMode) {
+          await fetchOpportunity();
+        } else if (data.opportunityId) {
           navigate(`/sales/${data.opportunityId}`);
         }
       } else {
@@ -522,11 +911,159 @@ export default function SalesOpportunityView() {
     }
   };
 
+  const handleOpenHoldModal = () => {
+    if (!id) {
+      toast.error("Please save the opportunity first.");
+      return;
+    }
+    setHoldForm({
+      hold_due_date: header.hold_due_date || '',
+      hold_remarks: header.hold_remarks || ''
+    });
+    setShowHoldModal(true);
+  };
+
+  const handleConfirmHold = async (e) => {
+    e?.preventDefault();
+    if (!holdForm.hold_due_date) {
+      toast.error("Please select a Hold Due Date.");
+      return;
+    }
+    setSavingStatusAction(true);
+    try {
+      const token = localStorage.getItem("token");
+      const payload = {
+        ...header,
+        stage_status: 'Hold',
+        hold_due_date: holdForm.hold_due_date,
+        hold_remarks: holdForm.hold_remarks,
+        stage_data: stageData,
+        created_by: localStorage.getItem("userId")
+      };
+      const res = await fetch(`${API_URL}/api/sales/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        toast.success("Opportunity put on Hold!");
+        setStageStatus('Hold');
+        setHeader(prev => ({
+          ...prev,
+          hold_due_date: holdForm.hold_due_date,
+          hold_remarks: holdForm.hold_remarks
+        }));
+        setShowHoldModal(false);
+        fetchOpportunity();
+      } else {
+        const data = await res.json();
+        toast.error(data.message || "Failed to update opportunity status");
+      }
+    } catch (err) {
+      console.error("Hold error:", err);
+      toast.error("Error updating status");
+    } finally {
+      setSavingStatusAction(false);
+    }
+  };
+
+  const handleOpenLostModal = () => {
+    if (!id) {
+      toast.error("Please save the opportunity first.");
+      return;
+    }
+    setLostForm({
+      lost_remarks: header.lost_remarks || ''
+    });
+    setShowLostModal(true);
+  };
+
+  const handleConfirmLost = async (e) => {
+    e?.preventDefault();
+    if (!lostForm.lost_remarks || lostForm.lost_remarks.trim() === '') {
+      toast.error("Please enter remarks for marking as Lost.");
+      return;
+    }
+    setSavingStatusAction(true);
+    try {
+      const token = localStorage.getItem("token");
+      const payload = {
+        ...header,
+        stage_status: 'Lost',
+        lost_remarks: lostForm.lost_remarks,
+        stage_data: stageData,
+        created_by: localStorage.getItem("userId")
+      };
+      const res = await fetch(`${API_URL}/api/sales/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        toast.success("Opportunity marked as Lost!");
+        setStageStatus('Lost');
+        setHeader(prev => ({
+          ...prev,
+          lost_remarks: lostForm.lost_remarks
+        }));
+        setShowLostModal(false);
+        fetchOpportunity();
+      } else {
+        const data = await res.json();
+        toast.error(data.message || "Failed to update opportunity status");
+      }
+    } catch (err) {
+      console.error("Lost error:", err);
+      toast.error("Error updating status");
+    } finally {
+      setSavingStatusAction(false);
+    }
+  };
+
+  const handleMarkWon = async () => {
+    if (!id) {
+      toast.error("Please save the opportunity first.");
+      return;
+    }
+    if (!window.confirm("Are you sure you want to mark this opportunity as Won?")) {
+      return;
+    }
+    try {
+      const token = localStorage.getItem("token");
+      const payload = {
+        ...header,
+        stage_status: 'Won',
+        stage_data: stageData,
+        created_by: localStorage.getItem("userId")
+      };
+      const res = await fetch(`${API_URL}/api/sales/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        toast.success("Congratulations! Opportunity marked as Won!");
+        setStageStatus('Won');
+        fetchOpportunity();
+      } else {
+        const data = await res.json();
+        toast.error(data.message || "Failed to update opportunity status");
+      }
+    } catch (err) {
+      console.error("Won error:", err);
+      toast.error("Error updating status");
+    }
+  };
+
+  const isStatusFinal = () => {
+    return stageStatus === 'Won' || stageStatus === 'Lost';
+  };
+
   const handleSaveDraft = (e) => {
     e?.preventDefault();
     const payload = {
       ...header,
-      stage_status: 'In Progress',
+      stage_status: isEditMode ? stageStatus : (stageStatus || 'In Progress'),
       stage_data: stageData,
       created_by: localStorage.getItem("userId")
     };
@@ -534,6 +1071,9 @@ export default function SalesOpportunityView() {
     // Only update current_stage if we are creating a new opportunity
     if (!isEditMode) {
       payload.current_stage = activeStage;
+      if (!payload.stage_status) {
+        payload.stage_status = 'In Progress';
+      }
     }
 
     saveOpportunity(payload, false);
@@ -550,10 +1090,23 @@ export default function SalesOpportunityView() {
       return;
     }
 
+    // Don't allow next stage for final statuses
+    if (isStatusFinal()) {
+      toast.error(`Cannot advance stage - opportunity is marked as ${stageStatus}`);
+      return;
+    }
+
+    let resolvedStatus = 'In Progress';
+    if (isStatusFinal()) {
+      resolvedStatus = stageStatus; // Keep Won / Lost
+    } else if (stageStatus === 'Hold') {
+      resolvedStatus = 'In Progress'; // Reset Hold to In Progress on stage advance
+    }
+
     const payload = {
       ...header,
       current_stage: activeStage + 1, // Advance to next
-      stage_status: 'In Progress', // Reset status for next stage
+      stage_status: resolvedStatus, // Keep preserved status or reset to In Progress
       stage_data: stageData,
       created_by: localStorage.getItem("userId")
     };
@@ -566,22 +1119,28 @@ export default function SalesOpportunityView() {
       "Commercial", "Ordering", "Implementation", "Invoice"
     ];
     
+    const nextStepsCount = (header.next_actions || []).filter(a => a.next_item && !a.completed).length;
+
     return (
       <div className="flex items-center justify-between mb-8 overflow-x-auto pb-4">
         {stages.map((name, idx) => {
           const step = idx + 1;
-          const isActive = activeStage === step;
-          const isCompleted = step < activeStage; 
+          const isActive = !showNextSteps && activeStage === step;
+          const isCompleted = step < activeStage;
           const isLocked = step > maxStage;
 
           return (
-            <div 
-              key={step} 
+            <div
+              key={step}
               className={`flex flex-col items-center min-w-[120px] relative cursor-pointer ${isLocked ? 'opacity-50' : ''}`}
-              onClick={() => !isLocked && setActiveStage(step)}
+              onClick={() => {
+                if (isLocked) return;
+                setActiveStage(step);
+                setShowNextSteps(false);
+              }}
             >
               <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold mb-2 transition-colors text-xs
-                ${isActive ? 'bg-primary-600 text-white' : 
+                ${isActive ? 'bg-primary-600 text-white' :
                   isCompleted ? 'bg-green-500 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-500 dark:text-gray-400'}`}
               >
                 {getStagePercentage(step)}%
@@ -595,6 +1154,21 @@ export default function SalesOpportunityView() {
             </div>
           );
         })}
+
+        {/* Next Steps pill — beside the stages, mirrors their circle + label layout */}
+        <div
+          className="flex flex-col items-center min-w-[120px] relative cursor-pointer"
+          onClick={() => setShowNextSteps(true)}
+        >
+          <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold mb-2 transition-colors text-xs
+            ${showNextSteps ? 'bg-primary-600 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-500 dark:text-gray-400'}`}
+          >
+            <ClipboardList className="w-4 h-4" />
+          </div>
+          <span className={`text-xs font-medium text-center ${showNextSteps ? 'text-primary-600 dark:text-primary-400' : 'text-gray-500 dark:text-gray-400'}`}>
+            Next Steps{nextStepsCount > 0 ? ` (${nextStepsCount})` : ''}
+          </span>
+        </div>
       </div>
     );
   };
@@ -701,7 +1275,39 @@ export default function SalesOpportunityView() {
           </button>
         </div>
 
-        {/* 1. HEADER SECTIONS */}
+        {/* MAIN TABS */}
+        <div className="flex border-b border-gray-200 dark:border-slate-700 mb-6 gap-2">
+          <button
+            onClick={() => setActiveMainTab('details')}
+            className={`px-4 py-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
+              activeMainTab === 'details'
+                ? 'border-primary-600 text-primary-600 dark:border-primary-400 dark:text-primary-400 bg-primary-50/50 dark:bg-primary-950/20 rounded-t-lg'
+                : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+            }`}
+          >
+            <FileText className="w-4 h-4" /> Opportunity Details
+          </button>
+          
+          <button
+            onClick={() => setActiveMainTab('activity-log')}
+            className={`px-4 py-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
+              activeMainTab === 'activity-log'
+                ? 'border-primary-600 text-primary-600 dark:border-primary-400 dark:text-primary-400 bg-primary-50/50 dark:bg-primary-950/20 rounded-t-lg'
+                : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+            }`}
+          >
+            <ClipboardList className="w-4 h-4" /> Activity Log
+            {displayLogs.length > 0 && (
+              <span className="ml-1 px-2 py-0.5 text-xs font-bold bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 rounded-full">
+                {displayLogs.length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {activeMainTab === 'details' ? (
+          <>
+            {/* 1. HEADER SECTIONS */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
           
           {/* Section 1: Customer & Sales Details */}
@@ -883,78 +1489,6 @@ export default function SalesOpportunityView() {
                 </div>
               </div>
 
-              {/* Next Steps / Milestone Section */}
-              <div className="border-t dark:border-slate-700 pt-4 mt-4">
-                <div className="flex justify-between items-center mb-3">
-                  <h3 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase">Next Steps / Milestones</h3>
-                  <button
-                    type="button"
-                    onClick={handleAddNextAction}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-605 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 dark:text-indigo-400 rounded-lg text-xs font-semibold transition-colors"
-                  >
-                    <span>+ Add Next Action</span>
-                  </button>
-                </div>
-                
-                <div className="space-y-4">
-                  {(header.next_actions || []).map((act, index) => (
-                    <div key={index} className="p-4 border border-gray-100 dark:border-slate-700 bg-gray-50/50 dark:bg-servicenow-dark/20 rounded-xl space-y-3 relative">
-                      {header.next_actions.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveNextAction(index)}
-                          className="absolute top-2 right-2 text-red-500 hover:text-red-705 dark:text-red-400 dark:hover:text-red-300 text-xs font-semibold transition-colors p-1"
-                          title="Remove action"
-                        >
-                          Remove
-                        </button>
-                      )}
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Next Item</label>
-                        <input
-                          placeholder="Enter next action item"
-                          value={act.next_item || ''}
-                          onChange={(e) => handleNextActionChange(index, 'next_item', e.target.value)}
-                          className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm"
-                        />
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Dependency</label>
-                          <select
-                            value={act.dependency || ''}
-                            onChange={(e) => handleNextActionChange(index, 'dependency', e.target.value)}
-                            className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all text-sm bg-white"
-                          >
-                            <option value="">Select Employee Dependency</option>
-                            {users.map(u => (
-                              <option key={u.id} value={u.name}>{u.name}</option>
-                            ))}
-                            {act.dependency && !users.some(u => u.name === act.dependency) && (
-                              <option value={act.dependency}>{act.dependency}</option>
-                            )}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Due Date</label>
-                          <input
-                            type="date"
-                            value={act.due_date || ''}
-                            onChange={(e) => handleNextActionChange(index, 'due_date', e.target.value)}
-                            className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all text-sm"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {(!header.next_actions || header.next_actions.length === 0) && (
-                    <div className="text-center py-4 text-xs text-gray-400 italic bg-gray-50 dark:bg-servicenow-dark/10 border border-dashed border-gray-200 dark:border-slate-700 rounded-lg">
-                      No next action items added. Click "+ Add Next Action" to add one.
-                    </div>
-                  )}
-                </div>
-              </div>
-
             </div>
           </div>
         </div>
@@ -964,26 +1498,131 @@ export default function SalesOpportunityView() {
 
         {/* 3. STAGE DETAILS PANEL */}
         <div className="bg-white dark:bg-servicenow-light p-6 rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark min-h-[400px]">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-bold text-gray-800 dark:text-white">
-              Stage {activeStage}: {
-                ["Qualification & Discovery", "Tech Presentation", "POC / POV", "Commercial", "Ordering", "Implementation", "Invoice"][activeStage-1]
-              }
-            </h2>
-            <div className="flex gap-2">
-               {/* Advance Button */}
-               <button 
-                 onClick={handleNextStage}
-                 disabled={activeStage === 7}
-                 className="bg-green-600 text-white px-4 py-2 rounded flex items-center gap-2 disabled:opacity-50"
-               >
-                 Next Stage <ChevronRight className="w-4 h-4" />
-               </button>
+          {showNextSteps ? (
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-xl font-bold text-gray-800 dark:text-white">Next Steps</h2>
+              <button
+                type="button"
+                onClick={handleAddNextAction}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-605 dark:bg-indigo-900/30 dark:hover:bg-indigo-900/50 dark:text-indigo-400 rounded-lg text-xs font-semibold transition-colors"
+              >
+                <span>+ Add Next Action</span>
+              </button>
             </div>
-          </div>
+          ) : (
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-xl font-bold text-gray-800 dark:text-white">
+                Stage {activeStage}: {
+                  ["Qualification & Discovery", "Tech Presentation", "POC / POV", "Commercial", "Ordering", "Implementation", "Invoice"][activeStage-1]
+                }
+              </h2>
+              <div className="flex gap-2">
+                 {/* Advance Button */}
+                 <button
+                   onClick={handleNextStage}
+                   disabled={activeStage === 7}
+                   className="bg-green-600 text-white px-4 py-2 rounded flex items-center gap-2 disabled:opacity-50"
+                 >
+                   Next Stage <ChevronRight className="w-4 h-4" />
+                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* NEXT STEPS CONTENT */}
+          {showNextSteps && (
+            <div className="space-y-4">
+              {(header.next_actions || []).map((act, index) => (
+                <div key={index} className={`p-4 border rounded-xl space-y-3 relative ${act.completed ? 'border-green-200 dark:border-green-900/40 bg-green-50/40 dark:bg-green-950/10' : 'border-gray-100 dark:border-slate-700 bg-gray-50/50 dark:bg-servicenow-dark/20'}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleActionComplete(index)}
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${act.completed ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-white hover:bg-green-50 dark:hover:bg-green-900/20 border border-gray-300 dark:border-slate-600 text-gray-500 hover:text-green-600 dark:bg-servicenow-dark dark:text-gray-400 dark:hover:text-green-400'}`}
+                      title={act.completed ? 'Mark as pending' : 'Mark as complete'}
+                    >
+                      <CheckCircle className="w-3.5 h-3.5" />
+                      {act.completed ? 'Completed' : 'Mark Complete'}
+                    </button>
+                    {header.next_actions.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveNextAction(index)}
+                        className="text-red-500 hover:text-red-705 dark:text-red-400 dark:hover:text-red-300 text-xs font-semibold transition-colors p-1"
+                        title="Remove action"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <div className={act.completed ? 'opacity-60' : ''}>
+                    <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Next Item</label>
+                    <input
+                      placeholder="Enter next action item"
+                      value={act.next_item || ''}
+                      onChange={(e) => handleNextActionChange(index, 'next_item', e.target.value)}
+                      className={`w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm ${act.completed ? 'line-through' : ''}`}
+                    />
+                  </div>
+                  <div className={`grid grid-cols-1 md:grid-cols-2 gap-3 ${act.completed ? 'opacity-60' : ''}`}>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Dependency</label>
+                      <select
+                        value={act.dependency || ''}
+                        onChange={(e) => handleNextActionChange(index, 'dependency', e.target.value)}
+                        className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all text-sm bg-white"
+                      >
+                        <option value="">Select Employee Dependency</option>
+                        {users.map(u => (
+                          <option key={u.id} value={u.name}>{u.name}</option>
+                        ))}
+                        {act.dependency && !users.some(u => u.name === act.dependency) && (
+                          <option value={act.dependency}>{act.dependency}</option>
+                        )}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Due Date</label>
+                      <input
+                        type="date"
+                        value={act.due_date || ''}
+                        onChange={(e) => handleNextActionChange(index, 'due_date', e.target.value)}
+                        className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setOpenRemarksIndex(prev => ({ ...prev, [index]: !prev[index] }))}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-gray-100 dark:bg-servicenow-dark dark:hover:bg-servicenow border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-semibold transition-colors"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      {act.remarks ? 'View / Edit Remarks' : 'Add Remarks'}
+                    </button>
+                    {(openRemarksIndex[index] || act.remarks) && (
+                      <textarea
+                        placeholder="Enter remarks for this next step..."
+                        value={act.remarks || ''}
+                        onChange={(e) => handleNextActionChange(index, 'remarks', e.target.value)}
+                        className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg mt-2 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm h-20 resize-none"
+                      />
+                    )}
+                  </div>
+                </div>
+              ))}
+              {(!header.next_actions || header.next_actions.length === 0) && (
+                <div className="text-center py-4 text-xs text-gray-400 italic bg-gray-50 dark:bg-servicenow-dark/10 border border-dashed border-gray-200 dark:border-slate-700 rounded-lg">
+                  No next action items added. Click "+ Add Next Action" to add one.
+                </div>
+              )}
+            </div>
+          )}
 
           {/* DYNAMIC FORM CONTENT BASED ON STAGE */}
-          
+          {!showNextSteps && (
+          <>
           {/* STAGE 1 */}
           {activeStage === 1 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1354,19 +1993,68 @@ export default function SalesOpportunityView() {
                <YesNoSelect label="Recognition Internal Mail" stage={7} field="recognition_internal_mail" value={stageData.stage7.recognition_internal_mail} />
             </div>
           )}
+          </>
+          )}
 
         </div>
 
+        {/* Status Banner */}
+        {stageStatus !== 'In Progress' && (
+          <div className={`mb-6 p-4 rounded-xl flex items-center gap-3 shadow-sm ${
+            stageStatus === 'Won' ? 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800' :
+            stageStatus === 'Lost' ? 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800' :
+            stageStatus === 'Hold' ? 'bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800' :
+            'bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800'
+          }`}>
+            {stageStatus === 'Won' && <Trophy className="w-6 h-6 text-green-600 dark:text-green-400" />}
+            {stageStatus === 'Lost' && <XCircle className="w-6 h-6 text-red-600 dark:text-red-400" />}
+            {stageStatus === 'Hold' && <Pause className="w-6 h-6 text-amber-600 dark:text-amber-400" />}
+            <div className="flex-1">
+              <span className={`font-bold text-sm ${
+                stageStatus === 'Won' ? 'text-green-800 dark:text-green-300' :
+                stageStatus === 'Lost' ? 'text-red-800 dark:text-red-300' :
+                stageStatus === 'Hold' ? 'text-amber-800 dark:text-amber-300' :
+                'text-blue-800 dark:text-blue-300'
+              }`}>
+                Status: {stageStatus}
+              </span>
+              {stageStatus === 'Hold' && header.hold_due_date && (
+                <span className="ml-2 text-xs text-amber-700 dark:text-amber-400">
+                  (Until: {header.hold_due_date})
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Action Buttons */}
-        <div className="flex justify-between items-center mt-8 pb-8 border-t pt-6">
-          <div>
-            {isSuperAdminUser && isEditMode && (
-              <button 
-                onClick={handleDeleteOpportunity}
-                className="px-6 py-2.5 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 shadow-sm transition-colors"
-              >
-                Delete Opportunity
-              </button>
+        <div className="flex justify-between items-center mt-8 pb-8 border-t pt-6 flex-wrap gap-4">
+          <div className="flex gap-3 flex-wrap">
+            {!isStatusFinal() && isEditMode && (
+              <>
+                <button 
+                  onClick={handleMarkWon}
+                  className="px-6 py-2.5 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 shadow-sm transition-colors flex items-center gap-2"
+                >
+                  <Trophy className="w-4 h-4" /> Won
+                </button>
+                <button 
+                  onClick={handleOpenLostModal}
+                  className="px-6 py-2.5 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 shadow-sm transition-colors flex items-center gap-2"
+                >
+                  <XCircle className="w-4 h-4" /> Lost
+                </button>
+                <button 
+                  onClick={handleOpenHoldModal}
+                  className={`px-6 py-2.5 rounded-lg font-medium shadow-sm transition-colors flex items-center gap-2 ${
+                    stageStatus === 'Hold' 
+                      ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 border-2 border-amber-400 dark:border-amber-600' 
+                      : 'bg-amber-500 text-white hover:bg-amber-600'
+                  }`}
+                >
+                  <Pause className="w-4 h-4" /> {stageStatus === 'Hold' ? 'Hold (Active)' : 'Hold'}
+                </button>
+              </>
             )}
           </div>
           <div className="flex gap-4">
@@ -1377,15 +2065,404 @@ export default function SalesOpportunityView() {
               <Save className="w-4 h-4" /> Save Draft
             </button>
             
-            <button 
-              onClick={handleNextStage} 
-              className="px-6 py-2.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700 shadow-sm flex items-center gap-2 transition-colors"
-            >
-              Next Stage <ChevronRight className="w-4 h-4" />
-            </button>
+            {!isStatusFinal() && (
+              <button 
+                onClick={handleNextStage} 
+                className="px-6 py-2.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700 shadow-sm flex items-center gap-2 transition-colors disabled:opacity-50"
+                disabled={stageStatus === 'Hold'}
+              >
+                Next Stage <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
+        </>
+        ) : (
+          /* ACTIVITY LOG TAB CONTENT */
+          <div>
+            {!isEditMode ? (
+              <div className="bg-white dark:bg-servicenow-light p-8 rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark text-center">
+                <ClipboardList className="w-12 h-12 text-primary-500 mx-auto mb-3 opacity-60" />
+                <h3 className="text-lg font-semibold text-gray-800 dark:text-white mb-2">Activity Log Unavailable</h3>
+                <p className="text-sm text-gray-500 dark:text-gray-400 max-w-md mx-auto mb-4">
+                  Please save this opportunity draft first before recording and managing activity log entries.
+                </p>
+                <button onClick={handleSaveDraft} className="bg-primary-600 hover:bg-primary-700 text-white px-5 py-2 rounded-lg font-medium text-sm transition-colors">
+                  Save Opportunity Draft
+                </button>
+              </div>
+            ) : (
+              <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark overflow-hidden">
+                <div className="p-4 border-b border-gray-100 dark:border-servicenow-dark flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <ClipboardList className="w-5 h-5 text-primary-500" />
+                    <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Activity Log</h2>
+                    
+                    {/* Scope Filter Buttons */}
+                    <div className="flex bg-gray-100 dark:bg-slate-800 p-1 rounded-lg text-xs font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setLogScope('this')}
+                        className={`px-3 py-1 rounded-md transition-all ${
+                          logScope === 'this'
+                            ? 'bg-white dark:bg-slate-700 text-primary-600 dark:text-primary-400 shadow-sm'
+                            : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white'
+                        }`}
+                      >
+                        This Opportunity ({displayLogs.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLogScope('all')}
+                        className={`px-3 py-1 rounded-md transition-all ${
+                          logScope === 'all'
+                            ? 'bg-white dark:bg-slate-700 text-primary-600 dark:text-primary-400 shadow-sm'
+                            : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white'
+                        }`}
+                      >
+                        All Opportunities ({allOpportunities.length})
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={openAddLogModal}
+                    className="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium transition-colors shadow-sm"
+                  >
+                    <Plus className="w-4 h-4" /> Add Activity Log
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto max-h-[550px]">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0 bg-gray-50 dark:bg-servicenow-dark z-10 shadow-[0_1px_0_0_rgba(226,232,240,1)] dark:shadow-[0_1px_0_0_rgba(51,65,85,1)]">
+                      <tr>
+                        {['Date', 'Opportunity', 'Sales Engineer', 'Technical Engineer', 'Customer Person', 'Stage', 'Activity', 'Notes', 'Actions'].map((h, i) => (
+                          <th key={i} className={`px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap ${i === 8 ? 'text-right' : ''}`}>
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="dark:bg-servicenow-light divide-y divide-gray-100 dark:divide-slate-700">
+                      {displayLogs.length === 0 ? (
+                        <tr>
+                          <td colSpan="9" className="px-6 py-12 text-center text-gray-400 dark:text-slate-400">
+                            <ClipboardList className="w-10 h-10 mx-auto mb-2 text-gray-300 dark:text-slate-600" />
+                            <p className="font-medium text-gray-600 dark:text-slate-300">No activity log entries found.</p>
+                            <p className="text-xs text-gray-400 dark:text-slate-500 mt-1">Click "+ Add Activity Log" above to record a new activity entry.</p>
+                          </td>
+                        </tr>
+                      ) : (
+                        displayLogs.map((log) => (
+                          <tr key={log.id} className="hover:bg-gray-50 dark:hover:bg-servicenow-dark transition-colors group">
+                            <td className="px-4 py-3.5 whitespace-nowrap font-mono text-xs text-gray-600 dark:text-slate-300">
+                              {log.activity_date ? new Date(log.activity_date).toLocaleDateString('en-GB') : '—'}
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap text-xs font-semibold text-gray-800 dark:text-white max-w-[180px] truncate" title={`${log.customer_name || header.customer_name} — ${log.opportunity_name || header.opportunity_name}`}>
+                              {log.customer_name || header.customer_name} — {log.opportunity_name || header.opportunity_name}
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap text-xs text-gray-700 dark:text-slate-300">
+                              {log.sales_engineer_name || '—'}
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap text-xs text-gray-700 dark:text-slate-300">
+                              {log.technical_engineer_name || '—'}
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap text-xs text-gray-700 dark:text-slate-300">
+                              {log.customer_person || '—'}
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              {log.stage ? (
+                                <span className="px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-400 rounded text-[10px] font-bold uppercase">
+                                  Stage {log.stage}
+                                </span>
+                              ) : '—'}
+                            </td>
+                            <td className="px-4 py-3.5 text-xs text-gray-600 dark:text-slate-300 max-w-[150px] truncate" title={log.activity}>
+                              {log.activity || '—'}
+                            </td>
+                            <td className="px-4 py-3.5 text-xs text-gray-500 dark:text-slate-400 max-w-[200px] truncate" title={log.notes}>
+                              {log.notes || '—'}
+                            </td>
+                            <td className="px-4 py-3.5 text-right whitespace-nowrap space-x-1">
+                              <button
+                                onClick={() => openEditLogModal(log)}
+                                className="text-slate-450 hover:text-primary-600 dark:hover:text-primary-400 p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors"
+                                title="Edit entry"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              {!log.isPrimary && !log.isOpportunitySummary && (
+                                <button
+                                  onClick={() => handleDeleteActivityLog(log.id)}
+                                  className="text-slate-450 hover:text-red-600 dark:hover:text-red-400 p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors"
+                                  title="Delete entry"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Hold Modal */}
+      {showHoldModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-amber-50 dark:bg-amber-900/20">
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Pause className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                Put Opportunity on Hold
+              </h3>
+              <button onClick={() => setShowHoldModal(false)} className="p-1.5 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-800/30 text-slate-400 hover:text-slate-600 transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmHold} className="p-6 space-y-5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-2 flex items-center gap-1.5">
+                  <Calendar className="w-4 h-4" /> Due Date (Hold Until)
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={holdForm.hold_due_date}
+                  min={new Date().toISOString().split('T')[0]}
+                  onChange={(e) => setHoldForm({ ...holdForm, hold_due_date: e.target.value })}
+                  className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500 outline-none"
+                />
+                <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5" /> After this date, opportunity will automatically reactivate to "In Progress"
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-2 flex items-center gap-1.5">
+                  <FileText className="w-4 h-4" /> Remarks
+                </label>
+                <textarea
+                  rows={4}
+                  placeholder="Enter reason for putting on hold, follow-up plan, next steps..."
+                  value={holdForm.hold_remarks}
+                  onChange={(e) => setHoldForm({ ...holdForm, hold_remarks: e.target.value })}
+                  className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500 outline-none resize-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowHoldModal(false)}
+                  className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingStatusAction}
+                  className="flex items-center gap-2 px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-semibold disabled:opacity-60 transition-colors shadow-sm"
+                >
+                  <Pause className="w-4 h-4" />
+                  {savingStatusAction ? "Saving..." : "Confirm Hold"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Lost Modal */}
+      {showLostModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-red-50 dark:bg-red-900/20">
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <XCircle className="w-5 h-5 text-red-600 dark:text-red-400" />
+                Mark Opportunity as Lost
+              </h3>
+              <button onClick={() => setShowLostModal(false)} className="p-1.5 rounded-lg hover:bg-red-100 dark:hover:bg-red-800/30 text-slate-400 hover:text-slate-600 transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmLost} className="p-6 space-y-5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-2 flex items-center gap-1.5">
+                  <FileText className="w-4 h-4" /> Remarks / Reason for Loss
+                </label>
+                <textarea
+                  rows={5}
+                  required
+                  placeholder="Enter reason for loss"
+                  value={lostForm.lost_remarks}
+                  onChange={(e) => setLostForm({ ...lostForm, lost_remarks: e.target.value })}
+                  className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-red-500 outline-none resize-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowLostModal(false)}
+                  className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingStatusAction}
+                  className="flex items-center gap-2 px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-semibold disabled:opacity-60 transition-colors shadow-sm"
+                >
+                  <XCircle className="w-4 h-4" />
+                  {savingStatusAction ? "Saving..." : "Confirm Lost"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Activity Log Modal */}
+      {showActivityModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50">
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <ClipboardList className="w-5 h-5 text-primary-500" />
+                {editingLog ? "Edit Activity Log Entry" : "Add Activity Log Entry"}
+              </h3>
+              <button onClick={() => setShowActivityModal(false)} className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-600 transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveActivityLog} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={logForm.activity_date}
+                    onChange={(e) => setLogForm({ ...logForm, activity_date: e.target.value })}
+                    className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">Stage</label>
+                  <select
+                    value={logForm.stage}
+                    onChange={(e) => setLogForm({ ...logForm, stage: e.target.value })}
+                    className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                  >
+                    <option value="">— Select Stage —</option>
+                    {[1, 2, 3, 4, 5, 6, 7].map((s) => (
+                      <option key={s} value={s}>Stage {s}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">Sales Engineer</label>
+                  <select
+                    value={logForm.sales_engineer_id}
+                    onChange={(e) => setLogForm({ ...logForm, sales_engineer_id: e.target.value })}
+                    className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                  >
+                    <option value="">— Select Sales Engineer —</option>
+                    {users.map((u) => (
+                      <option key={u.id} value={u.id}>{u.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">Technical Engineer</label>
+                  <select
+                    value={logForm.technical_engineer_id}
+                    onChange={(e) => setLogForm({ ...logForm, technical_engineer_id: e.target.value })}
+                    className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                  >
+                    <option value="">— Select Technical Engineer —</option>
+                    {users.map((u) => (
+                      <option key={u.id} value={u.id}>{u.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="col-span-full">
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">Customer Person</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Girish, Sandeep, Sivaraman"
+                    value={logForm.customer_person}
+                    onChange={(e) => setLogForm({ ...logForm, customer_person: e.target.value })}
+                    className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                    list="customer-contacts-list"
+                  />
+                  {activityContacts.length > 0 && (
+                    <datalist id="customer-contacts-list">
+                      {activityContacts.map((c) => (
+                        <option key={c.id} value={c.contact_name}>{c.designation ? `${c.contact_name} (${c.designation})` : c.contact_name}</option>
+                      ))}
+                    </datalist>
+                  )}
+                </div>
+
+                <div className="col-span-full">
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">Activity</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Technical, FLP Demo, Discovery Meeting, SOW Review"
+                    value={logForm.activity}
+                    onChange={(e) => setLogForm({ ...logForm, activity: e.target.value })}
+                    className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                  />
+                </div>
+
+                <div className="col-span-full">
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1">Notes</label>
+                  <textarea
+                    rows={3}
+                    placeholder="Enter activity notes..."
+                    value={logForm.notes}
+                    onChange={(e) => setLogForm({ ...logForm, notes: e.target.value })}
+                    className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none resize-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowActivityModal(false)}
+                  className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingLog}
+                  className="flex items-center gap-2 px-5 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg text-sm font-semibold disabled:opacity-60 transition-colors"
+                >
+                  <Save className="w-4 h-4" /> {savingLog ? "Saving..." : editingLog ? "Update Entry" : "Add Entry"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </EngineerLayout>
   );
 }

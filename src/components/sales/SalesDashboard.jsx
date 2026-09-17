@@ -1,4 +1,4 @@
-﻿
+
 import { useState, useEffect, useCallback } from "react";
 import EngineerLayout from "../common/EngineerLayout";
 import { useNavigate } from "react-router-dom";
@@ -12,6 +12,8 @@ import {
 } from "recharts";
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d', '#ffc658'];
+
+const ARCHIVED_STATUSES = ['Won', 'Lost', 'Hold'];
 
 const STAGE_KEYS = {
   stage1: ['decision_maker_name', 'influencer_name', 'purchase_procurement', 'mapped_product', 'problem_statement', 'meeting_date_dm', 'dm_name_meeting', 'rant_date', 'qual_doc_upload', 'tech_qual_doc_ready', 'deal_map_org_chart', 'go_no_go'],
@@ -53,6 +55,17 @@ export default function SalesDashboard() {
   const [opportunities, setOpportunities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState([]);
+  const [activeTab, setActiveTab] = useState('opportunities'); // 'opportunities' | 'activities' | 'archived'
+
+  // Recent Opportunities filters
+  const [customerFilter, setCustomerFilter] = useState('');
+  const [productFilter, setProductFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+
+  // Archived Opportunities filters
+  const [archivedCustomerFilter, setArchivedCustomerFilter] = useState('');
+  const [archivedProductFilter, setArchivedProductFilter] = useState('');
+  const [archivedStatusFilter, setArchivedStatusFilter] = useState('');
 
   // Modal / Editing state for opportunity fields
   const [showModal, setShowModal] = useState(false);
@@ -73,7 +86,6 @@ export default function SalesDashboard() {
 
   useEffect(() => {
     fetchOpportunities();
-    fetchUsers();
   }, []);
 
   const fetchOpportunities = async () => {
@@ -85,65 +97,6 @@ export default function SalesDashboard() {
       console.error("Error fetching opportunities:", err);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const fetchUsers = async () => {
-    try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(`${API_URL}/api/auth/users`, { headers: { Authorization: `Bearer ${token}` } });
-      if (res.ok) setUsers(await res.json());
-    } catch (e) { console.error("fetchUsers error:", e); }
-  };
-
-  const openEditModal = async (opp) => {
-    setEditingOpp(opp);
-    setForm({
-      notes: opp.notes || '',
-      activity: opp.activity || 'Technical',
-      ttl_sales_name: opp.ttl_sales_name || '',
-      technical_owner: opp.technical_owner || '',
-      customer_contact_person: opp.customer_contact_person || '',
-      current_stage: opp.current_stage || ''
-    });
-
-    // Fetch contacts for dropdown
-    try {
-      const token = localStorage.getItem('token');
-      const res = await fetch(`${API_URL}/api/sales/${opp.id}/activity-log`, { headers: { Authorization: `Bearer ${token}` } });
-      if (res.ok) {
-        const data = await res.json();
-        setActivityContacts(data.contacts || []);
-      }
-    } catch (e) { console.error("fetch contacts error:", e); }
-
-    setShowModal(true);
-  };
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    if (!editingOpp) return;
-    setSaving(true);
-    try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(`${API_URL}/api/sales/${editingOpp.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify(form)
-      });
-      if (!res.ok) {
-        const d = await res.json();
-        toast.error(d.message || "Save failed");
-        return;
-      }
-      toast.success("Opportunity updated successfully");
-      setShowModal(false);
-      fetchOpportunities();
-    } catch (err) {
-      console.error(err);
-      toast.error("Error saving entry");
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -165,14 +118,40 @@ export default function SalesDashboard() {
   };
 
   const safeOpportunities = Array.isArray(opportunities) ? opportunities : [];
+
+  // Won/Lost/Hold opportunities move to the Archived tab and drop out of the
+  // active Opportunities list and the Activities (next actions) list.
+  const activeOpportunities = safeOpportunities.filter(o => !ARCHIVED_STATUSES.includes(o.stage_status));
+  const archivedOpportunities = safeOpportunities.filter(o => ARCHIVED_STATUSES.includes(o.stage_status));
+
+  const customerOptions = Array.from(new Set(activeOpportunities.map(o => o.customer_name).filter(Boolean))).sort();
+  const productOptions = Array.from(new Set(activeOpportunities.map(o => o.product).filter(Boolean))).sort();
+  const statusOptions = Array.from(new Set(activeOpportunities.map(o => o.stage_status).filter(Boolean))).sort();
+
+  const filteredOpportunities = activeOpportunities.filter(opp =>
+    (!customerFilter || opp.customer_name === customerFilter) &&
+    (!productFilter || opp.product === productFilter) &&
+    (!statusFilter || opp.stage_status === statusFilter)
+  );
+
+  const archivedCustomerOptions = Array.from(new Set(archivedOpportunities.map(o => o.customer_name).filter(Boolean))).sort();
+  const archivedProductOptions = Array.from(new Set(archivedOpportunities.map(o => o.product).filter(Boolean))).sort();
+
+  const filteredArchivedOpportunities = archivedOpportunities.filter(opp =>
+    (!archivedCustomerFilter || opp.customer_name === archivedCustomerFilter) &&
+    (!archivedProductFilter || opp.product === archivedProductFilter) &&
+    (!archivedStatusFilter || opp.stage_status === archivedStatusFilter)
+  );
+
+  // Activities tab excludes archived opportunities entirely.
+  const activityOpportunities = activeOpportunities;
+
   const stageData = Array.from({ length: 7 }, (_, i) => ({ name: `Stage ${i + 1}`, value: safeOpportunities.filter(o => o.current_stage === i + 1).length }));
   const productData = Object.entries(safeOpportunities.reduce((acc, curr) => { const p = curr.product || 'Unknown'; acc[p] = (acc[p] || 0) + 1; return acc; }, {})).map(([name, value]) => ({ name, value }));
   const oemData = Object.entries(safeOpportunities.reduce((acc, curr) => { const o = curr.oem || 'Unknown'; acc[o] = (acc[o] || 0) + 1; return acc; }, {})).map(([name, value]) => ({ name, value }));
   const chartTextColor = theme === 'dark' ? '#cbd5e1' : '#475569';
   const chartGridColor = theme === 'dark' ? '#334155' : '#e2e8f0';
   const tooltipStyle = theme === 'dark' ? { backgroundColor: '#053c57', borderColor: '#053c57', color: '#fff' } : {};
-  const inputCls = "w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none";
-  const labelCls = "block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-1";
 
   return (
     <EngineerLayout>
@@ -184,84 +163,130 @@ export default function SalesDashboard() {
           </button>
         </div>
 
-        {/* Next Actions Table */}
+        {/* Tabs */}
+        <div className="flex gap-2 border-b border-gray-200 dark:border-servicenow-dark">
+          {[
+            { key: 'opportunities', label: 'Opportunities' },
+            { key: 'activities', label: 'Activities' },
+            { key: 'archived', label: 'Archived' }
+          ].map(tab => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`px-4 py-2 text-sm font-semibold border-b-2 transition-colors ${
+                activeTab === tab.key
+                  ? 'border-primary-600 text-primary-600 dark:border-primary-400 dark:text-primary-400'
+                  : 'border-transparent text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {activeTab === 'opportunities' && (
+        <>
+        {/* Opportunities List */}
         <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark overflow-hidden">
-          <div className="p-4 border-b border-gray-100 dark:border-servicenow-dark">
-            <h3 className="text-lg font-semibold text-gray-950 dark:text-white">Customer Next Actions &amp; Dependencies</h3>
+          <div className="p-4 border-b border-gray-100 dark:border-servicenow-dark flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Recent Opportunities</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={customerFilter}
+                onChange={(e) => setCustomerFilter(e.target.value)}
+                className="text-sm rounded-lg border border-gray-200 dark:border-servicenow-dark bg-white dark:bg-servicenow-dark text-gray-700 dark:text-slate-200 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary-400"
+              >
+                <option value="">All Customers</option>
+                {customerOptions.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <select
+                value={productFilter}
+                onChange={(e) => setProductFilter(e.target.value)}
+                className="text-sm rounded-lg border border-gray-200 dark:border-servicenow-dark bg-white dark:bg-servicenow-dark text-gray-700 dark:text-slate-200 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary-400"
+              >
+                <option value="">All Products</option>
+                {productOptions.map(p => <option key={p} value={p}>{p}</option>)}
+              </select>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="text-sm rounded-lg border border-gray-200 dark:border-servicenow-dark bg-white dark:bg-servicenow-dark text-gray-700 dark:text-slate-200 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary-400"
+              >
+                <option value="">All Statuses</option>
+                {statusOptions.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+              {(customerFilter || productFilter || statusFilter) && (
+                <button
+                  onClick={() => { setCustomerFilter(''); setProductFilter(''); setStatusFilter(''); }}
+                  className="text-sm text-primary-600 dark:text-primary-400 hover:underline"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="bg-gray-50 dark:bg-servicenow-dark">
                 <tr>
-                  {['Customer','Opportunity','Next Action','Dependency','Due Date'].map(h => (
-                    <th key={h} className="px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-450 uppercase tracking-wider">{h}</th>
+                  {['Opportunity','Customer','Product','Stages Overview','Status','Start Date','Last Updated','Actions'].map(h => (
+                    <th key={h} className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="dark:bg-servicenow-light divide-y divide-gray-200 dark:divide-slate-700">
-                {safeOpportunities.map((opp) => (
+                {filteredOpportunities.map((opp) => (
                   <tr key={opp.id} onClick={() => navigate(`/sales/${opp.id}`)} className="hover:bg-gray-50 dark:hover:bg-servicenow-dark cursor-pointer transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap font-bold text-gray-900 dark:text-white">{opp.customer_name}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700 dark:text-slate-200">{opp.opportunity_name}</td>
-                    <td className="px-6 py-4 text-sm">
-                      {opp.next_item ? <span className="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/20 dark:text-indigo-400 px-2.5 py-1 rounded-md font-bold text-xs">{opp.next_item}</span> : <span className="text-gray-400 italic text-xs">No next action defined</span>}
+                    <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-900 dark:text-white">{opp.opportunity_name}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-gray-500 dark:text-slate-300">{opp.customer_name}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-gray-500 dark:text-slate-300">{opp.product}</td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        {[1,2,3,4,5,6,7].map((step) => {
+                          const pct = getOpportunityStagePercentage(opp, step);
+                          const isActive = opp.current_stage === step;
+                          return (
+                            <div key={step} onClick={(e) => { e.stopPropagation(); navigate(`/sales/${opp.id}?stage=${step}`); }} title={`Stage ${step}: ${pct}%`}
+                              className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-[9px] cursor-pointer transition-all hover:scale-110 shadow-sm border ${isActive ? 'bg-primary-600 text-white border-primary-500 ring-2 ring-primary-300' : pct === 100 ? 'bg-green-500 text-white border-green-600' : pct > 0 ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 border-blue-200 dark:border-blue-800' : 'bg-gray-100 dark:bg-slate-700 text-gray-400 dark:text-gray-500 border-gray-200 dark:border-slate-600'}`}>
+                              {pct}%
+                            </div>
+                          );
+                        })}
+                      </div>
                     </td>
-                    <td className="px-6 py-4 text-sm">
-                      {opp.dependency ? <span className="bg-amber-50 text-amber-755 dark:bg-amber-950/20 dark:text-amber-400 px-2.5 py-1 rounded-md font-bold text-xs">{opp.dependency}</span> : <span className="text-gray-450 italic text-xs">—</span>}
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                        opp.stage_status === 'Won' ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300' :
+                        opp.stage_status === 'Lost' ? 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300' :
+                        opp.stage_status === 'Hold' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300' :
+                        opp.stage_status === 'Approved' ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300' :
+                        opp.stage_status === 'Completed' ? 'bg-primary-100 text-primary-800 dark:bg-primary-900/30 dark:text-primary-300' :
+                        'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300'
+                      }`}>
+                        {opp.stage_status}
+                      </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500 dark:text-slate-400">
-                      {opp.due_date ? new Date(opp.due_date).toLocaleDateString() : <span className="text-gray-450 italic text-xs">—</span>}
+                      {opp.created_at ? new Date(opp.created_at).toLocaleDateString() : <span className="text-gray-450 italic text-xs">—</span>}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500 dark:text-slate-400">
+                      {opp.updated_at ? new Date(opp.updated_at).toLocaleDateString() : <span className="text-gray-450 italic text-xs">—</span>}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-slate-400 space-x-3">
+                      <button onClick={(e) => { e.stopPropagation(); navigate(`/sales/${opp.id}`); }} className="text-primary-600 hover:text-primary-900 dark:text-primary-400 dark:hover:text-primary-300">View</button>
+                      {isSuperAdminUser && (
+                        <button onClick={(e) => { e.stopPropagation(); handleDeleteOpportunity(opp.id); }} className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 font-medium">Delete</button>
+                      )}
                     </td>
                   </tr>
                 ))}
-                {safeOpportunities.length === 0 && <tr><td colSpan="5" className="px-6 py-8 text-center text-gray-500 dark:text-slate-400">No customer opportunities found.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Activity Log */}
-        <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark overflow-hidden">
-          <div className="p-4 border-b border-gray-100 dark:border-servicenow-dark flex items-center justify-between">
-            <h3 className="text-lg font-semibold text-gray-950 dark:text-white flex items-center gap-2">
-              <ClipboardList className="w-5 h-5 text-primary-500" /> Activity Log
-            </h3>
-          </div>
-          <div className="overflow-auto max-h-[440px]">
-            <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-gray-50 dark:bg-servicenow-dark z-10 shadow-[0_1px_0_0_rgba(226,232,240,1)] dark:shadow-[0_1px_0_0_rgba(51,65,85,1)]">
-                <tr>
-                  {['Date','Opportunity','Sales Engineer','Technical Engineer','Customer Person','Stage','Activity','Notes','Actions'].map((h, i) => (
-                    <th key={i} className={`px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap ${i === 8 ? 'text-right' : ''}`}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="dark:bg-servicenow-light divide-y divide-gray-100 dark:divide-slate-700">
-                {safeOpportunities.length === 0 ? (
-                  <tr><td colSpan="9" className="px-6 py-8 text-center text-gray-400 italic">No opportunities found.</td></tr>
-                ) : safeOpportunities.map((opp) => (
-                  <tr key={opp.id} className="hover:bg-gray-50 dark:hover:bg-servicenow-dark transition-colors group">
-                    <td className="px-4 py-3 whitespace-nowrap font-mono text-xs text-gray-600 dark:text-slate-300">
-                      {opp.created_at ? new Date(opp.created_at).toLocaleDateString('en-GB') : '—'}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-xs font-semibold text-gray-800 dark:text-white max-w-[150px] truncate" title={opp.opportunity_name}>
-                      {opp.customer_name} — {opp.opportunity_name}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-xs text-gray-700 dark:text-slate-300">{opp.ttl_sales_name || '—'}</td>
-                    <td className="px-4 py-3 whitespace-nowrap text-xs text-gray-700 dark:text-slate-300">{opp.technical_owner || '—'}</td>
-                    <td className="px-4 py-3 whitespace-nowrap text-xs text-gray-700 dark:text-slate-300">{opp.customer_contact_person || '—'}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      {opp.current_stage ? <span className="px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-400 rounded text-[10px] font-bold uppercase">Stage {opp.current_stage}</span> : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-gray-600 dark:text-slate-300 max-w-[140px] truncate" title={opp.activity}>{opp.activity || '—'}</td>
-                    <td className="px-4 py-3 text-xs text-gray-500 dark:text-slate-400 max-w-[180px] truncate" title={opp.notes}>{opp.notes || '—'}</td>
-                    <td className="px-4 py-3 text-right">
-                      <button onClick={() => openEditModal(opp)} className="text-slate-450 hover:text-primary-600 dark:hover:text-primary-400 p-1 rounded-md" title="Edit row data">
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
+                {filteredOpportunities.length === 0 && (
+                  <tr>
+                    <td colSpan="8" className="px-6 py-8 text-center text-gray-500 dark:text-slate-400">
+                      {safeOpportunities.length === 0 ? "No opportunities found. Create one to get started." : "No opportunities match the selected filters."}
                     </td>
                   </tr>
-                ))}
+                )}
               </tbody>
             </table>
           </div>
@@ -282,45 +307,120 @@ export default function SalesDashboard() {
             <div className="h-64"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={oemData} cx="50%" cy="50%" outerRadius={80} fill="#8884d8" dataKey="value" label>{oemData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip contentStyle={tooltipStyle} /><Legend formatter={(v) => <span style={{ color: chartTextColor }}>{v}</span>} /></PieChart></ResponsiveContainer></div>
           </div>
         </div>
+        </>
+        )}
 
-        {/* Opportunities List */}
+        {activeTab === 'activities' && (
+        <>
+        {/* Next Actions Table */}
         <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark overflow-hidden">
           <div className="p-4 border-b border-gray-100 dark:border-servicenow-dark">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Recent Opportunities</h3>
+            <h3 className="text-lg font-semibold text-gray-950 dark:text-white">Customer Next Actions &amp; Dependencies</h3>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="bg-gray-50 dark:bg-servicenow-dark">
                 <tr>
-                  {['Opportunity','Customer','Product','Stages Overview','Status','Actions'].map(h => (
+                  {['Customer','Opportunity','Next Action','Dependency','Due Date'].map(h => (
+                    <th key={h} className="px-6 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-450 uppercase tracking-wider">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="dark:bg-servicenow-light divide-y divide-gray-200 dark:divide-slate-700">
+                {activityOpportunities.map((opp) => (
+                  <tr key={opp.id} onClick={() => navigate(`/sales/${opp.id}`)} className="hover:bg-gray-50 dark:hover:bg-servicenow-dark cursor-pointer transition-colors">
+                    <td className="px-6 py-4 whitespace-nowrap font-bold text-gray-900 dark:text-white">{opp.customer_name}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700 dark:text-slate-200">{opp.opportunity_name}</td>
+                    <td className="px-6 py-4 text-sm">
+                      {opp.next_item ? <span className="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/20 dark:text-indigo-400 px-2.5 py-1 rounded-md font-bold text-xs">{opp.next_item}</span> : <span className="text-gray-400 italic text-xs">No next action defined</span>}
+                    </td>
+                    <td className="px-6 py-4 text-sm">
+                      {opp.dependency ? <span className="bg-amber-50 text-amber-755 dark:bg-amber-950/20 dark:text-amber-400 px-2.5 py-1 rounded-md font-bold text-xs">{opp.dependency}</span> : <span className="text-gray-450 italic text-xs">—</span>}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500 dark:text-slate-400">
+                      {opp.due_date ? new Date(opp.due_date).toLocaleDateString() : <span className="text-gray-450 italic text-xs">—</span>}
+                    </td>
+                  </tr>
+                ))}
+                {activityOpportunities.length === 0 && <tr><td colSpan="5" className="px-6 py-8 text-center text-gray-500 dark:text-slate-400">No customer opportunities found.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        </>
+        )}
+
+        {activeTab === 'archived' && (
+        <>
+        {/* Archived Opportunities List */}
+        <div className="bg-gradient-to-r from-[#91C4A4]/15 to-[#94BBE9]/15 backdrop-blur-md dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-100 dark:border-servicenow-dark overflow-hidden">
+          <div className="p-4 border-b border-gray-100 dark:border-servicenow-dark flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Archived Opportunities</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={archivedCustomerFilter}
+                onChange={(e) => setArchivedCustomerFilter(e.target.value)}
+                className="text-sm rounded-lg border border-gray-200 dark:border-servicenow-dark bg-white dark:bg-servicenow-dark text-gray-700 dark:text-slate-200 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary-400"
+              >
+                <option value="">All Customers</option>
+                {archivedCustomerOptions.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <select
+                value={archivedProductFilter}
+                onChange={(e) => setArchivedProductFilter(e.target.value)}
+                className="text-sm rounded-lg border border-gray-200 dark:border-servicenow-dark bg-white dark:bg-servicenow-dark text-gray-700 dark:text-slate-200 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary-400"
+              >
+                <option value="">All Products</option>
+                {archivedProductOptions.map(p => <option key={p} value={p}>{p}</option>)}
+              </select>
+              <select
+                value={archivedStatusFilter}
+                onChange={(e) => setArchivedStatusFilter(e.target.value)}
+                className="text-sm rounded-lg border border-gray-200 dark:border-servicenow-dark bg-white dark:bg-servicenow-dark text-gray-700 dark:text-slate-200 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary-400"
+              >
+                <option value="">All Statuses</option>
+                {ARCHIVED_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+              {(archivedCustomerFilter || archivedProductFilter || archivedStatusFilter) && (
+                <button
+                  onClick={() => { setArchivedCustomerFilter(''); setArchivedProductFilter(''); setArchivedStatusFilter(''); }}
+                  className="text-sm text-primary-600 dark:text-primary-400 hover:underline"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-gray-50 dark:bg-servicenow-dark">
+                <tr>
+                  {['Opportunity','Customer','Product','Status','Start Date','Last Updated','Actions'].map(h => (
                     <th key={h} className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="dark:bg-servicenow-light divide-y divide-gray-200 dark:divide-slate-700">
-                {opportunities.map((opp) => (
+                {filteredArchivedOpportunities.map((opp) => (
                   <tr key={opp.id} onClick={() => navigate(`/sales/${opp.id}`)} className="hover:bg-gray-50 dark:hover:bg-servicenow-dark cursor-pointer transition-colors">
                     <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-900 dark:text-white">{opp.opportunity_name}</td>
                     <td className="px-6 py-4 whitespace-nowrap text-gray-500 dark:text-slate-300">{opp.customer_name}</td>
                     <td className="px-6 py-4 whitespace-nowrap text-gray-500 dark:text-slate-300">{opp.product}</td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5">
-                        {[1,2,3,4,5,6,7].map((step) => {
-                          const pct = getOpportunityStagePercentage(opp, step);
-                          const isActive = opp.current_stage === step;
-                          return (
-                            <div key={step} onClick={(e) => { e.stopPropagation(); navigate(`/sales/${opp.id}?stage=${step}`); }} title={`Stage ${step}: ${pct}%`}
-                              className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-[9px] cursor-pointer transition-all hover:scale-110 shadow-sm border ${isActive ? 'bg-primary-600 text-white border-primary-500 ring-2 ring-primary-300' : pct === 100 ? 'bg-green-500 text-white border-green-600' : pct > 0 ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 border-blue-200 dark:border-blue-800' : 'bg-gray-100 dark:bg-slate-700 text-gray-400 dark:text-gray-500 border-gray-200 dark:border-slate-600'}`}>
-                              {pct}%
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${opp.stage_status === 'Approved' ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300' : opp.stage_status === 'Completed' ? 'bg-primary-100 text-primary-800 dark:bg-primary-900/30 dark:text-primary-300' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300'}`}>
+                      <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                        opp.stage_status === 'Won' ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300' :
+                        opp.stage_status === 'Lost' ? 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300' :
+                        opp.stage_status === 'Hold' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300' :
+                        'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300'
+                      }`}>
                         {opp.stage_status}
                       </span>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500 dark:text-slate-400">
+                      {opp.created_at ? new Date(opp.created_at).toLocaleDateString() : <span className="text-gray-450 italic text-xs">—</span>}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500 dark:text-slate-400">
+                      {opp.updated_at ? new Date(opp.updated_at).toLocaleDateString() : <span className="text-gray-450 italic text-xs">—</span>}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-slate-400 space-x-3">
                       <button onClick={(e) => { e.stopPropagation(); navigate(`/sales/${opp.id}`); }} className="text-primary-600 hover:text-primary-900 dark:text-primary-400 dark:hover:text-primary-300">View</button>
@@ -330,99 +430,20 @@ export default function SalesDashboard() {
                     </td>
                   </tr>
                 ))}
-                {opportunities.length === 0 && <tr><td colSpan="6" className="px-6 py-8 text-center text-gray-500 dark:text-slate-400">No opportunities found. Create one to get started.</td></tr>}
+                {filteredArchivedOpportunities.length === 0 && (
+                  <tr>
+                    <td colSpan="7" className="px-6 py-8 text-center text-gray-500 dark:text-slate-400">
+                      {archivedOpportunities.length === 0 ? "No archived opportunities yet." : "No archived opportunities match the selected filters."}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
         </div>
+        </>
+        )}
       </div>
-
-      {/* Edit Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-700">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <ClipboardList className="w-5 h-5 text-primary-500" />
-                Edit Opportunity Details
-              </h2>
-              <button onClick={() => setShowModal(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"><X className="w-5 h-5" /></button>
-            </div>
-            <form onSubmit={handleSave} className="p-6 space-y-4">
-              {/* Info text */}
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                Updating details here will update the core opportunity <span className="font-semibold">{editingOpp?.customer_name} — {editingOpp?.opportunity_name}</span>.
-              </div>
-
-              {/* Notes */}
-              <div>
-                <label className="block text-xs font-bold text-primary-600 dark:text-primary-400 uppercase mb-1">Notes</label>
-                <textarea
-                  rows={4}
-                  autoFocus
-                  placeholder="Enter notes..."
-                  className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none resize-none"
-                  value={form.notes}
-                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                {/* Sales Engineer */}
-                <div>
-                  <label className={labelCls}>Sales Engineer</label>
-                  <select className={inputCls} value={form.ttl_sales_name} onChange={(e) => setForm({ ...form, ttl_sales_name: e.target.value })}>
-                    <option value="">— Select employee —</option>
-                    {users.map(u => <option key={u.id} value={u.name}>{u.name}</option>)}
-                  </select>
-                </div>
-
-                {/* Technical Engineer */}
-                <div>
-                  <label className={labelCls}>Technical Engineer</label>
-                  <select className={inputCls} value={form.technical_owner} onChange={(e) => setForm({ ...form, technical_owner: e.target.value })}>
-                    <option value="">— Select employee —</option>
-                    {users.map(u => <option key={u.id} value={u.name}>{u.name}</option>)}
-                  </select>
-                </div>
-
-                {/* Customer Person */}
-                <div>
-                  <label className={labelCls}>Customer Person</label>
-                  <select className={inputCls} value={form.customer_contact_person} onChange={(e) => setForm({ ...form, customer_contact_person: e.target.value })}>
-                    <option value="">— Select contact —</option>
-                    {activityContacts.map(c => <option key={c.id} value={c.contact_name}>{c.contact_name}{c.designation ? ` (${c.designation})` : ''}</option>)}
-                    {activityContacts.length === 0 && <option disabled>No contacts found for this customer</option>}
-                  </select>
-                </div>
-
-                {/* Stage */}
-                <div>
-                  <label className={labelCls}>Stage</label>
-                  <select className={inputCls} value={form.current_stage} onChange={(e) => setForm({ ...form, current_stage: e.target.value })}>
-                    <option value="">— Select stage —</option>
-                    {[1,2,3,4,5,6,7].map(s => <option key={s} value={s}>Stage {s}</option>)}
-                  </select>
-                </div>
-
-                {/* Activity */}
-                <div className="col-span-2">
-                  <label className={labelCls}>Activity</label>
-                  <input type="text" className={inputCls} value={form.activity} onChange={(e) => setForm({ ...form, activity: e.target.value })} />
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className="flex justify-end gap-3 pt-2">
-                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700">Cancel</button>
-                <button type="submit" disabled={saving} className="flex items-center gap-2 px-5 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg text-sm font-semibold disabled:opacity-60">
-                  <Save className="w-4 h-4" /> {saving ? "Saving..." : "Update"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </EngineerLayout>
   );
 }

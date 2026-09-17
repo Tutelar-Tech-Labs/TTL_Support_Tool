@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, TicketPlus, Shield, LogOut, Users, BookOpen, FileText, Briefcase, PieChart, UserPlus, ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, ClipboardCheck, UserCog, Pencil, Activity, CalendarDays, CalendarCheck, Building2, FolderKanban, Plus } from 'lucide-react';
+import { LayoutDashboard, TicketPlus, Shield, LogOut, Users, BookOpen, FileText, PieChart, UserPlus, ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, ClipboardCheck, UserCog, Pencil, Activity, CalendarDays, CalendarCheck, Building2, FolderKanban, Plus } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { isSuperAdmin } from '../../utils/superAdmin';
 import { adminAPI } from '../../modules/attendance/api/admin';
@@ -96,13 +96,6 @@ export default function Sidebar({ userRole = 'engineer', currentPage, onNavigate
       icon: PieChart,
       label: 'Sales Dashboard',
       page: 'sales-dashboard',
-      roles: ['sales'],
-      restricted: true
-    },
-    {
-      icon: Briefcase,
-      label: 'New Opportunity',
-      page: 'create-opportunity',
       roles: ['sales'],
       restricted: true
     },
