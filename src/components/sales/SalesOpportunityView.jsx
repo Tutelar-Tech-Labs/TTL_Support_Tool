@@ -115,7 +115,7 @@ export default function SalesOpportunityView() {
     technical_owner: '', product: '', oem: '', oem_contact: '', oem_details: '',
     distributor_name: '', distributor_contact: '', distributor_email: '', distributor_contact_person: '',
     next_item: '', dependency: '', due_date: '',
-    next_actions: [{ next_item: '', dependency: '', due_date: '', remarks: '' }],
+    next_actions: [{ next_item: '', dependency: '', due_date: '', remarks: '', completed: false }],
     hold_due_date: '', hold_remarks: '',
     lost_remarks: '', won_remarks: ''
   });
@@ -582,9 +582,10 @@ export default function SalesOpportunityView() {
               next_item: act.next_item || '',
               dependency: act.dependency || '',
               due_date: parseDate(act.due_date) || '',
-              remarks: act.remarks || ''
+              remarks: act.remarks || '',
+              completed: !!act.completed
             }))
-          : [{ next_item: '', dependency: '', due_date: '', remarks: '' }],
+          : [{ next_item: '', dependency: '', due_date: '', remarks: '', completed: false }],
         hold_due_date: fetchedHoldDueDate || '',
         hold_remarks: data.hold_remarks || '',
         lost_remarks: data.lost_remarks || '',
@@ -647,16 +648,44 @@ export default function SalesOpportunityView() {
   const handleAddNextAction = () => {
     setHeader(prev => ({
       ...prev,
-      next_actions: [...(prev.next_actions || []), { next_item: '', dependency: '', due_date: '', remarks: '' }]
+      next_actions: [...(prev.next_actions || []), { next_item: '', dependency: '', due_date: '', remarks: '', completed: false }]
     }));
   };
 
-  const handleRemoveNextAction = (index) => {
-    setHeader(prev => {
-      const actions = [...(prev.next_actions || [])];
-      actions.splice(index, 1);
-      return { ...prev, next_actions: actions };
-    });
+  const handleRemoveNextAction = async (index) => {
+    const currentActions = header.next_actions || [];
+    const updatedActions = [...currentActions];
+    updatedActions.splice(index, 1);
+    setHeader(prev => ({ ...prev, next_actions: updatedActions }));
+
+    if (!id) return; // Unsaved opportunity - nothing to persist yet
+
+    try {
+      const token = localStorage.getItem("token");
+      const payload = {
+        ...header,
+        next_actions: updatedActions,
+        stage_data: stageData,
+        created_by: localStorage.getItem("userId")
+      };
+      const res = await fetch(`${API_URL}/api/sales/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        toast.success("Next action removed");
+        fetchOpportunity();
+      } else {
+        const data = await res.json();
+        toast.error(data.message || "Failed to remove next action");
+        setHeader(prev => ({ ...prev, next_actions: currentActions }));
+      }
+    } catch (err) {
+      console.error("Error removing next action:", err);
+      toast.error("Error removing next action");
+      setHeader(prev => ({ ...prev, next_actions: currentActions }));
+    }
   };
 
   const handleNextActionChange = (index, field, value) => {
@@ -665,6 +694,44 @@ export default function SalesOpportunityView() {
       actions[index] = { ...actions[index], [field]: value };
       return { ...prev, next_actions: actions };
     });
+  };
+
+  const handleToggleActionComplete = async (index) => {
+    const currentActions = header.next_actions || [];
+    const target = currentActions[index];
+    if (!target) return;
+
+    const updatedActions = currentActions.map((act, i) => i === index ? { ...act, completed: !act.completed } : act);
+    setHeader(prev => ({ ...prev, next_actions: updatedActions }));
+
+    if (!id) return; // Unsaved opportunity - nothing to persist yet
+
+    try {
+      const token = localStorage.getItem("token");
+      const payload = {
+        ...header,
+        next_actions: updatedActions,
+        stage_data: stageData,
+        created_by: localStorage.getItem("userId")
+      };
+      const res = await fetch(`${API_URL}/api/sales/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        toast.success(updatedActions[index].completed ? "Next action marked complete" : "Next action reopened");
+        fetchOpportunity();
+      } else {
+        const data = await res.json();
+        toast.error(data.message || "Failed to update next action");
+        setHeader(prev => ({ ...prev, next_actions: currentActions }));
+      }
+    } catch (err) {
+      console.error("Error toggling next action completion:", err);
+      toast.error("Error updating next action");
+      setHeader(prev => ({ ...prev, next_actions: currentActions }));
+    }
   };
 
   const handleStageDataChange = (stage, field, value) => {
@@ -1052,7 +1119,7 @@ export default function SalesOpportunityView() {
       "Commercial", "Ordering", "Implementation", "Invoice"
     ];
     
-    const nextStepsCount = (header.next_actions || []).filter(a => a.next_item).length;
+    const nextStepsCount = (header.next_actions || []).filter(a => a.next_item && !a.completed).length;
 
     return (
       <div className="flex items-center justify-between mb-8 overflow-x-auto pb-4">
@@ -1466,27 +1533,38 @@ export default function SalesOpportunityView() {
           {showNextSteps && (
             <div className="space-y-4">
               {(header.next_actions || []).map((act, index) => (
-                <div key={index} className="p-4 border border-gray-100 dark:border-slate-700 bg-gray-50/50 dark:bg-servicenow-dark/20 rounded-xl space-y-3 relative">
-                  {header.next_actions.length > 1 && (
+                <div key={index} className={`p-4 border rounded-xl space-y-3 relative ${act.completed ? 'border-green-200 dark:border-green-900/40 bg-green-50/40 dark:bg-green-950/10' : 'border-gray-100 dark:border-slate-700 bg-gray-50/50 dark:bg-servicenow-dark/20'}`}>
+                  <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
-                      onClick={() => handleRemoveNextAction(index)}
-                      className="absolute top-2 right-2 text-red-500 hover:text-red-705 dark:text-red-400 dark:hover:text-red-300 text-xs font-semibold transition-colors p-1"
-                      title="Remove action"
+                      onClick={() => handleToggleActionComplete(index)}
+                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${act.completed ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-white hover:bg-green-50 dark:hover:bg-green-900/20 border border-gray-300 dark:border-slate-600 text-gray-500 hover:text-green-600 dark:bg-servicenow-dark dark:text-gray-400 dark:hover:text-green-400'}`}
+                      title={act.completed ? 'Mark as pending' : 'Mark as complete'}
                     >
-                      Remove
+                      <CheckCircle className="w-3.5 h-3.5" />
+                      {act.completed ? 'Completed' : 'Mark Complete'}
                     </button>
-                  )}
-                  <div>
+                    {header.next_actions.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveNextAction(index)}
+                        className="text-red-500 hover:text-red-705 dark:text-red-400 dark:hover:text-red-300 text-xs font-semibold transition-colors p-1"
+                        title="Remove action"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <div className={act.completed ? 'opacity-60' : ''}>
                     <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Next Item</label>
                     <input
                       placeholder="Enter next action item"
                       value={act.next_item || ''}
                       onChange={(e) => handleNextActionChange(index, 'next_item', e.target.value)}
-                      className="w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm"
+                      className={`w-full border border-gray-300 dark:border-slate-600 dark:bg-servicenow-dark dark:text-white p-2 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500 text-sm ${act.completed ? 'line-through' : ''}`}
                     />
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className={`grid grid-cols-1 md:grid-cols-2 gap-3 ${act.completed ? 'opacity-60' : ''}`}>
                     <div>
                       <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Dependency</label>
                       <select

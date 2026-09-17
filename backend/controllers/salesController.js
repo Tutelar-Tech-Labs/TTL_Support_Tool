@@ -65,8 +65,8 @@ export const createOpportunity = async (req, res) => {
       for (const act of actionsList) {
         if (act.next_item || act.dependency || act.due_date || act.remarks) {
           await connection.query(
-            "INSERT INTO opportunity_next_actions (opportunity_id, next_item, dependency, due_date, remarks) VALUES (?, ?, ?, ?, ?)",
-            [opportunityId, act.next_item || null, act.dependency || null, act.due_date === "" ? null : (act.due_date || null), act.remarks || null]
+            "INSERT INTO opportunity_next_actions (opportunity_id, next_item, dependency, due_date, remarks, completed) VALUES (?, ?, ?, ?, ?, ?)",
+            [opportunityId, act.next_item || null, act.dependency || null, act.due_date === "" ? null : (act.due_date || null), act.remarks || null, act.completed ? 1 : 0]
           );
         }
       }
@@ -196,7 +196,7 @@ export const getOpportunityById = async (req, res) => {
 
     // Fetch multiple next actions
     const [nextActions] = await db.query(
-      "SELECT id, next_item, dependency, due_date, remarks FROM opportunity_next_actions WHERE opportunity_id = ? ORDER BY id ASC",
+      "SELECT id, next_item, dependency, due_date, remarks, completed FROM opportunity_next_actions WHERE opportunity_id = ? ORDER BY id ASC",
       [id]
     );
     opportunity.next_actions = nextActions;
@@ -250,8 +250,6 @@ export const updateOpportunity = async (req, res) => {
       // 1. Update Header Info
       let updates = [];
       let params = [];
-      
-      const firstAction = (next_actions && next_actions.length > 0) ? next_actions[0] : { next_item, dependency, due_date };
 
       const headerFields = {
         opportunity_name, customer_name, customer_address, customer_contact_person, customer_email,
@@ -259,9 +257,6 @@ export const updateOpportunity = async (req, res) => {
         product, oem, oem_contact, oem_details, distributor_name, distributor_contact, distributor_contact_person, distributor_email,
         current_stage, stage_status,
         notes, activity,
-        next_item: next_item !== undefined ? (firstAction.next_item === "" ? null : (firstAction.next_item || null)) : undefined,
-        dependency: dependency !== undefined ? (firstAction.dependency === "" ? null : (firstAction.dependency || null)) : undefined,
-        due_date: due_date !== undefined ? (firstAction.due_date === "" ? null : (firstAction.due_date || null)) : undefined,
         hold_due_date: hold_due_date !== undefined ? (hold_due_date === "" ? null : hold_due_date) : undefined,
         hold_remarks: hold_remarks !== undefined ? (hold_remarks === "" ? null : hold_remarks) : undefined,
         lost_remarks: lost_remarks !== undefined ? (lost_remarks === "" ? null : lost_remarks) : undefined,
@@ -293,16 +288,17 @@ export const updateOpportunity = async (req, res) => {
         for (const act of next_actions) {
           if (!(act.next_item || act.dependency || act.due_date || act.remarks)) continue;
           const dueDate = act.due_date === "" ? null : (act.due_date || null);
+          const completed = act.completed ? 1 : 0;
           if (act.id && existingIds.has(act.id)) {
             await connection.query(
-              "UPDATE opportunity_next_actions SET next_item = ?, dependency = ?, due_date = ?, remarks = ? WHERE id = ?",
-              [act.next_item || null, act.dependency || null, dueDate, act.remarks || null, act.id]
+              "UPDATE opportunity_next_actions SET next_item = ?, dependency = ?, due_date = ?, remarks = ?, completed = ? WHERE id = ?",
+              [act.next_item || null, act.dependency || null, dueDate, act.remarks || null, completed, act.id]
             );
             keptIds.add(act.id);
           } else {
             const [inserted] = await connection.query(
-              "INSERT INTO opportunity_next_actions (opportunity_id, next_item, dependency, due_date, remarks) VALUES (?, ?, ?, ?, ?)",
-              [id, act.next_item || null, act.dependency || null, dueDate, act.remarks || null]
+              "INSERT INTO opportunity_next_actions (opportunity_id, next_item, dependency, due_date, remarks, completed) VALUES (?, ?, ?, ?, ?, ?)",
+              [id, act.next_item || null, act.dependency || null, dueDate, act.remarks || null, completed]
             );
             keptIds.add(inserted.insertId);
           }
@@ -320,6 +316,24 @@ export const updateOpportunity = async (req, res) => {
             [removedIds]
           );
         }
+
+        // Mirror the first still-pending (non-completed) action onto the header
+        // columns so dashboard listings that only read sales_opportunities
+        // automatically drop actions once they're marked complete.
+        const [[pendingAction]] = await connection.query(
+          "SELECT next_item, dependency, due_date FROM opportunity_next_actions WHERE opportunity_id = ? AND completed = 0 ORDER BY id ASC LIMIT 1",
+          [id]
+        );
+        await connection.query(
+          "UPDATE sales_opportunities SET next_item = ?, dependency = ?, due_date = ? WHERE id = ?",
+          [pendingAction?.next_item || null, pendingAction?.dependency || null, pendingAction?.due_date || null, id]
+        );
+      } else if (next_item !== undefined || dependency !== undefined || due_date !== undefined) {
+        // Fallback for callers that only pass the single header-level fields
+        await connection.query(
+          "UPDATE sales_opportunities SET next_item = ?, dependency = ?, due_date = ? WHERE id = ?",
+          [next_item === "" ? null : (next_item || null), dependency === "" ? null : (dependency || null), due_date === "" ? null : (due_date || null), id]
+        );
       }
 
       // 2. Update Stage Tables (if stage_data is provided)

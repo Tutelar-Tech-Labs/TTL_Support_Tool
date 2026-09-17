@@ -418,7 +418,7 @@ export const getCustomerDetails = async (req, res) => {
 
     for (const opp of opportunities) {
       const [actions] = await db.query(
-        "SELECT id, next_item, dependency, due_date, remarks FROM opportunity_next_actions WHERE opportunity_id = ? ORDER BY id ASC",
+        "SELECT id, next_item, dependency, due_date, remarks, completed FROM opportunity_next_actions WHERE opportunity_id = ? ORDER BY id ASC",
         [opp.id]
       );
       opp.next_actions = actions;
