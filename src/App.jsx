@@ -5,6 +5,7 @@ import { Toaster } from 'react-hot-toast';
 import LoginPage from "./components/auth/LoginPage";
 import SignupPage from "./components/auth/SignupPage";
 import EngineerDashboard from "./components/engineer/EngineerDashboard";
+import EngineerCentral from "./components/engineer/EngineerCentral";
 import TicketCreationForm from "./components/tickets/TicketCreationForm";
 import TicketDetailsView from "./components/tickets/TicketDetailsView";
 import AdminDashboard from "./components/admin/AdminDashboard";
@@ -81,7 +82,12 @@ export default function App() {
 
         <Route path="/engineer/dashboard" element={
           <ProtectedRoute>
-            <EngineerDashboard />
+            <EngineerCentral />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/central" element={
+          <ProtectedRoute>
+            <EngineerCentral />
           </ProtectedRoute>
         } />
         <Route path="/engineer/dashboard/profile" element={
@@ -93,7 +99,7 @@ export default function App() {
         } />
         <Route path="/admin/dashboard" element={
           <ProtectedRoute roles={['admin']}>
-            <AdminDashboard />
+            <EngineerCentral />
           </ProtectedRoute>
         } />
         <Route path="/tickets/create" element={

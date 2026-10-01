@@ -55,7 +55,7 @@ const getUniqueFilterValues = (arr) => {
   return unique.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
 };
 
-export default function EngineerDashboard() {
+export default function EngineerDashboard({ embedded = false }) {
   const navigate = useNavigate();
   const { theme } = useTheme();
   const [tickets, setTickets] = useState([]);
@@ -267,8 +267,7 @@ export default function EngineerDashboard() {
   const chartGridColor = theme === 'dark' ? '#334155' : '#e2e8f0'; // slate-700 : slate-200
   const tooltipStyle = theme === 'dark' ? { backgroundColor: '#053c57', borderColor: '#053c57', color: '#fff' } : {};
 
-  return (
-    <EngineerLayout>
+  const content = (
       <div className="p-8 max-w-[1400px] mx-auto">
         <DashboardHeader 
           title="Engineer Dashboard" 
@@ -475,6 +474,7 @@ export default function EngineerDashboard() {
           />
         </div>
       </div>
-    </EngineerLayout>
   );
+
+  return embedded ? content : <EngineerLayout>{content}</EngineerLayout>;
 }

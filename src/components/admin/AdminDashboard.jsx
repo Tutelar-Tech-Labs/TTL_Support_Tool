@@ -58,7 +58,7 @@ const getUniqueFilterValues = (arr) => {
   return unique.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
 };
 
-export default function AdminDashboard() {
+export default function AdminDashboard({ embedded = false }) {
   const navigate = useNavigate();
   const { theme } = useTheme();
   const [tickets, setTickets] = useState([]);
@@ -403,8 +403,8 @@ export default function AdminDashboard() {
   const currentApprovalLabel = approvalTypes.find(a => a.key === approvalType)?.label || 'Approvals';
   const totalPendingApprovals = approvalTypes.reduce((sum, a) => sum + a.count, 0);
 
-  return (
-    <EngineerLayout>
+  const dashboardContent = (
+    <>
       <div className="p-8 max-w-[1400px] mx-auto">
         <div className="flex items-center justify-between mb-8">
           <div>
@@ -875,6 +875,16 @@ export default function AdminDashboard() {
           onAction={handleReimbursementAction}
         />
       )}
+    </>
+  );
+
+  if (embedded) {
+    return dashboardContent;
+  }
+
+  return (
+    <EngineerLayout>
+      {dashboardContent}
     </EngineerLayout>
   );
 }

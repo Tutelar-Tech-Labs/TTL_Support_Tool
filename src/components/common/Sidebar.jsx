@@ -76,8 +76,8 @@ export default function Sidebar({ userRole = 'engineer', currentPage, onNavigate
   const menuItems = [
     {
       icon: LayoutDashboard,
-      label: 'Dashboard',
-      page: userRole === 'admin' ? 'admin-dashboard' : 'engineer-dashboard',
+      label: 'Engineer Central',
+      page: 'engineer-dashboard',
       roles: ['engineer', 'admin']
     },
     {

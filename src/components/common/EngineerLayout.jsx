@@ -13,7 +13,7 @@ export default function EngineerLayout({ children }) {
 
   const getCurrentPage = () => {
     const path = location.pathname;
-    if (path === '/engineer/dashboard') return 'engineer-dashboard';
+    if (path === '/engineer/dashboard' || path === '/engineer/central' || path === '/admin/dashboard') return 'engineer-dashboard';
     if (path === '/sales/dashboard') return 'sales-dashboard';
     if (path === '/sales/create') return 'create-opportunity';
     if (path.startsWith('/sales/')) return 'create-opportunity'; // For editing too
