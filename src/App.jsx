@@ -43,6 +43,12 @@ import MyWorkPage     from "./modules/projects/pages/MyWorkPage";
 import ProjectSettingsPage from "./modules/projects/pages/ProjectSettingsPage";
 import CyclesPage from "./modules/projects/pages/CyclesPage";
 import CycleDetailPage from "./modules/projects/pages/CycleDetailPage";
+// Project & POC Tracker (template-based) Module Imports
+import ProjectListPage from "./modules/projectTracker/pages/ProjectListPage";
+import CreateProjectPage from "./modules/projectTracker/pages/CreateProjectPage";
+import ProjectWorkspacePage from "./modules/projectTracker/pages/ProjectWorkspacePage";
+import TemplateListPage from "./modules/projectTracker/pages/TemplateListPage";
+import TemplateEditorPage from "./modules/projectTracker/pages/TemplateEditorPage";
 
 export default function App() {
   return (
@@ -285,6 +291,48 @@ export default function App() {
         <Route path="/pm/:wsId/projects/:pid/cycles/:cycleId" element={
           <ProtectedRoute>
             <CycleDetailPage />
+          </ProtectedRoute>
+        } />
+
+        {/* Project & POC Tracker (template-based) Routes */}
+        <Route path="/engineer/project-templates" element={
+          <ProtectedRoute>
+            <TemplateListPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/project-templates/:id" element={
+          <ProtectedRoute>
+            <TemplateEditorPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/projects" element={
+          <ProtectedRoute>
+            <ProjectListPage type="project" />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/projects/new" element={
+          <ProtectedRoute>
+            <CreateProjectPage type="project" />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/projects/:id" element={
+          <ProtectedRoute>
+            <ProjectWorkspacePage type="project" />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/pocs" element={
+          <ProtectedRoute>
+            <ProjectListPage type="poc" />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/pocs/new" element={
+          <ProtectedRoute>
+            <CreateProjectPage type="poc" />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/pocs/:id" element={
+          <ProtectedRoute>
+            <ProjectWorkspacePage type="poc" />
           </ProtectedRoute>
         } />
 

@@ -40,6 +40,9 @@ import {
   CheckCircle,
   Sun,
   Moon,
+  FolderKanban,
+  FileSpreadsheet,
+  Library,
 } from "lucide-react";
 import EngineerDashboard from "./EngineerDashboard";
 import AdminDashboard from "../admin/AdminDashboard";
@@ -75,12 +78,13 @@ const TABS = [
         title: "Projects",
         desc: "All projects you are delivering, with phase and progress.",
         icon: Layers,
-        navigate: "/pm",
+        navigate: "/engineer/projects",
       },
       {
-        title: "POC",
-        desc: "Quick links to active proof-of-concept workspaces and success criteria.",
+        title: "POCs",
+        desc: "Active proof-of-concept trackers with milestones, tasks and success criteria.",
         icon: LinkIcon,
+        navigate: "/engineer/pocs",
       },
       {
         title: "Customer Engagements",
@@ -104,6 +108,62 @@ const TABS = [
         title: "Customer Feedback",
         desc: "Feedback, ratings, and comments shared by customers about your work.",
         icon: MessageCircle,
+      },
+    ],
+  },
+  {
+    id: "projects",
+    label: "Projects",
+    icon: FolderKanban,
+    question: "What are my active customer project trackers?",
+    purpose:
+      "Create and track customer project delivery using templates — milestones, tasks, prerequisites, discovery, questions/TAC and go-live, all pulled from the existing customer and employee databases.",
+    cards: [
+      {
+        title: "Project List",
+        desc: "All projects you are delivering, with phase, status and progress.",
+        icon: Layers,
+        navigate: "/engineer/projects",
+      },
+      {
+        title: "Create Project",
+        desc: "Start a new project from a template, or blank, for a selected customer.",
+        icon: FolderKanban,
+        navigate: "/engineer/projects/new",
+      },
+      {
+        title: "Project Templates",
+        desc: "Manage reusable baseline templates (e.g. NGFW, Prisma Access) — editing a project never changes the template.",
+        icon: FileSpreadsheet,
+        navigate: "/engineer/project-templates",
+      },
+    ],
+  },
+  {
+    id: "pocs",
+    label: "POCs",
+    icon: LinkIcon,
+    question: "What are my active proof-of-concept trackers?",
+    purpose:
+      "Create and track proof-of-concept engagements using the same template-based tracker used for projects.",
+    cards: [
+      {
+        title: "POC List",
+        desc: "All active and past proof-of-concept trackers.",
+        icon: LinkIcon,
+        navigate: "/engineer/pocs",
+      },
+      {
+        title: "Create POC",
+        desc: "Start a new POC from a template, or blank, for a selected customer.",
+        icon: FolderKanban,
+        navigate: "/engineer/pocs/new",
+      },
+      {
+        title: "POC Templates",
+        desc: "Manage reusable baseline POC templates.",
+        icon: FileSpreadsheet,
+        navigate: "/engineer/project-templates",
       },
     ],
   },
@@ -323,6 +383,32 @@ const TABS = [
         title: "Asset & Leave Process",
         desc: "Procedures for asset requests and leave applications.",
         icon: HandHelping,
+      },
+    ],
+  },
+  {
+    id: "resources",
+    label: "Resources",
+    icon: Library,
+    question: "Where can I find shared reference material?",
+    purpose:
+      "Central place for shared documents, templates, OEM reference material, and other resources used across engagements.",
+    cards: [
+      {
+        title: "Project & POC Templates",
+        desc: "Reusable baseline templates for project and POC trackers.",
+        icon: FileSpreadsheet,
+        navigate: "/engineer/project-templates",
+      },
+      {
+        title: "OEM Documentation",
+        desc: "Vendor documentation and reference links by technology.",
+        icon: BookOpen,
+      },
+      {
+        title: "Shared Drive",
+        desc: "Links to shared folders for customer deliverables and internal docs.",
+        icon: LinkIcon,
       },
     ],
   },
