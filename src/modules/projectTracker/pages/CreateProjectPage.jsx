@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import toast from "react-hot-toast";
-import EngineerLayout from "../../../components/common/EngineerLayout";
+import CentralPageLayout from "../../../components/common/CentralPageLayout";
 import { ptApi } from "../api/ptApi";
 
 export default function CreateProjectPage({ type = "project" }) {
@@ -66,7 +66,7 @@ export default function CreateProjectPage({ type = "project" }) {
     "text-sm text-gray-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/50";
 
   return (
-    <EngineerLayout>
+    <CentralPageLayout activeTabId={type === "poc" ? "pocs" : "projects"}>
       <div className="p-6 md:p-8 max-w-2xl mx-auto w-full">
         <button
           onClick={() => navigate(`/engineer/${type}s`)}
@@ -152,6 +152,6 @@ export default function CreateProjectPage({ type = "project" }) {
           </div>
         </div>
       </div>
-    </EngineerLayout>
+    </CentralPageLayout>
   );
 }

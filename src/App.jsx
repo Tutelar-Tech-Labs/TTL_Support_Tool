@@ -50,6 +50,11 @@ import ProjectWorkspacePage from "./modules/projectTracker/pages/ProjectWorkspac
 import TemplateListPage from "./modules/projectTracker/pages/TemplateListPage";
 import TemplateEditorPage from "./modules/projectTracker/pages/TemplateEditorPage";
 
+function RoleDashboard() {
+  const userRole = localStorage.getItem("userRole");
+  return userRole === "admin" ? <AdminDashboard /> : <EngineerDashboard />;
+}
+
 export default function App() {
   return (
     <>
@@ -86,6 +91,11 @@ export default function App() {
           </ProtectedRoute>
         } />
 
+        <Route path="/dashboard" element={
+          <ProtectedRoute>
+            <RoleDashboard />
+          </ProtectedRoute>
+        } />
         <Route path="/engineer/dashboard" element={
           <ProtectedRoute>
             <EngineerCentral />

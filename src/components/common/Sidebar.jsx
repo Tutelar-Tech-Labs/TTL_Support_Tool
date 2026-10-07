@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, TicketPlus, Shield, LogOut, Users, BookOpen, FileText, PieChart, UserPlus, ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, ClipboardCheck, UserCog, Pencil, Activity, CalendarDays, CalendarCheck, Building2, FolderKanban, Plus } from 'lucide-react';
+import { LayoutDashboard, LayoutGrid, TicketPlus, Shield, LogOut, Users, BookOpen, PieChart, UserPlus, ChevronLeft, ChevronRight, ChevronDown, Sun, Moon, ClipboardCheck, UserCog, Pencil, Activity, CalendarCheck, Building2, FolderKanban, Plus } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { isSuperAdmin } from '../../utils/superAdmin';
 import { adminAPI } from '../../modules/attendance/api/admin';
@@ -76,15 +76,15 @@ export default function Sidebar({ userRole = 'engineer', currentPage, onNavigate
   const menuItems = [
     {
       icon: LayoutDashboard,
-      label: 'Engineer Central',
-      page: 'engineer-dashboard',
+      label: 'Dashboard',
+      page: 'dashboard',
       roles: ['engineer', 'admin']
     },
     {
-      icon: Users,
-      label: userRole === 'admin' ? 'Work Report' : 'My Activity',
-      page: 'attendance', // Matches route in App.jsx (redirects to /attendance/dashboard)
-      roles: ['engineer', 'admin', 'sales'],
+      icon: LayoutGrid,
+      label: 'Engineer Central',
+      page: 'engineer-dashboard',
+      roles: ['engineer', 'admin']
     },
     {
       icon: Activity,
@@ -105,12 +105,6 @@ export default function Sidebar({ userRole = 'engineer', currentPage, onNavigate
       page: 'create-ticket',
       roles: ['engineer', 'admin']
     },
-    {
-      icon: FileText,
-      label: 'Process Overview',
-      page: 'process-overview',
-      roles: ['engineer', 'admin']
-    },
     { type: 'pm-projects', roles: ['engineer', 'admin', 'sales'] },
     {
       icon: Building2,
@@ -127,27 +121,6 @@ export default function Sidebar({ userRole = 'engineer', currentPage, onNavigate
         { label: 'Asset Management', page: 'admin/assets' },
         { label: 'Holiday Management', page: 'admin/holidays' },
         { label: 'Comp Off Approval', page: 'admin/compoff-approval' }
-      ]
-    },
-    {
-      icon: FileText,
-      label: 'Expense Claims',
-      page: 'employee/reimbursement', // Matches route in App.jsx
-      roles: ['engineer', 'admin', 'sales']
-    },
-    {
-      icon: CalendarDays,
-      label: 'Leave',
-      roles: ['engineer', 'admin', 'sales'],
-      subItems: [
-        ...(userEmail !== 'rambalaji@tutelartechlabs.com' ? [
-          { label: 'My Leaves', page: 'leave/my' },
-          { label: 'Apply Leave', page: 'leave/apply' },
-        ] : []),
-        { label: 'Holiday Calendar', page: 'holidays' },
-        ...(userEmail !== 'rambalaji@tutelartechlabs.com' ? [
-          { label: 'Comp Off', page: 'compoff/my' }
-        ] : [])
       ]
     },
     {

@@ -182,8 +182,12 @@ export default function AdminAssetManagement() {
     return Database;
   };
 
+  // Returned assets are back in the pool (just flagged for a quick inspection
+  // pass) so they belong in "In Inventory" alongside brand-new available ones.
+  const isInInventory = (a) => a.status === 'available' || a.status === 'returned';
+
   const filteredAssets = assets.filter(asset => {
-    if (activeTab === 'inventory' && asset.status !== 'available') return false;
+    if (activeTab === 'inventory' && !isInInventory(asset)) return false;
     if (activeTab === 'employees' && asset.status !== 'assigned') return false;
 
     if (typeFilter !== 'All' && asset.asset_type !== typeFilter) return false;
@@ -264,7 +268,7 @@ export default function AdminAssetManagement() {
         {/* Tab Navigation */}
         <div className="flex flex-wrap gap-2 mb-6">
           {[
-            { id: 'inventory', label: 'In Inventory', icon: Package, count: assets.filter(a => a.status === 'available').length },
+            { id: 'inventory', label: 'In Inventory', icon: Package, count: assets.filter(isInInventory).length },
             { id: 'employees', label: 'Assigned to Staff', icon: UserCheck, count: assets.filter(a => a.status === 'assigned').length }
           ].map(tab => (
             <button

@@ -108,11 +108,64 @@ export const login = async (req, res) => {
 };
 export const getAllUsers = async (req, res) => {
   try {
-    const [users] = await db.query("SELECT id, name, email, phone, role FROM users ORDER BY name ASC");
+    const includeArchived = req.query.includeArchived === 'true';
+    const [users] = await db.query(
+      `SELECT id, name, email, phone, role, relieved_at FROM users
+       ${includeArchived ? '' : 'WHERE relieved_at IS NULL'}
+       ORDER BY name ASC`
+    );
     res.json(users);
   } catch (error) {
     console.error("Get all users error:", error);
     res.status(500).json({ message: "Server error fetching users" });
+  }
+};
+
+// @desc    Archive (relieve) an employee without deleting their record/history.
+//          Any assets still assigned to them are returned to inventory.
+// @route   PATCH /api/auth/users/:id/relieve
+// @access  Private/Admin
+export const relieveUser = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const [result] = await db.query(
+      "UPDATE users SET relieved_at = NOW() WHERE id = ? AND relieved_at IS NULL",
+      [id]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: "User not found or already archived" });
+    }
+
+    await db.query(
+      "UPDATE assets SET status = 'returned', return_date = NOW() WHERE user_id = ? AND status = 'assigned'",
+      [id]
+    );
+
+    res.json({ status: "success", message: "Employee archived and their assets returned to inventory" });
+  } catch (error) {
+    console.error("Relieve user error:", error);
+    res.status(500).json({ message: "Server error archiving employee" });
+  }
+};
+
+// @desc    Reinstate a previously archived employee
+// @route   PATCH /api/auth/users/:id/reinstate
+// @access  Private/Admin
+export const reinstateUser = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const [result] = await db.query(
+      "UPDATE users SET relieved_at = NULL WHERE id = ?",
+      [id]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    res.json({ status: "success", message: "Employee reinstated" });
+  } catch (error) {
+    console.error("Reinstate user error:", error);
+    res.status(500).json({ message: "Server error reinstating employee" });
   }
 };
 

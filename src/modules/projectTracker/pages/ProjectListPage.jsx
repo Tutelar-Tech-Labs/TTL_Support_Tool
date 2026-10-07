@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, ArrowRight, Layers, Link as LinkIcon, FileSpreadsheet } from "lucide-react";
 import toast from "react-hot-toast";
-import EngineerLayout from "../../../components/common/EngineerLayout";
+import CentralPageLayout from "../../../components/common/CentralPageLayout";
 import { ptApi } from "../api/ptApi";
 
 export default function ProjectListPage({ type = "project" }) {
@@ -24,7 +24,7 @@ export default function ProjectListPage({ type = "project" }) {
   useEffect(() => { load(); }, [type]);
 
   return (
-    <EngineerLayout>
+    <CentralPageLayout activeTabId={type === "poc" ? "pocs" : "projects"}>
       <div className="p-6 md:p-8 max-w-[1300px] mx-auto w-full">
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -82,18 +82,20 @@ export default function ProjectListPage({ type = "project" }) {
                 <div className="text-[11px] text-gray-400 dark:text-slate-500">
                   Owner: {p.owner_name || "Unassigned"}
                 </div>
-                <a
-                  href={ptApi.exportProjectUrl(p.id)}
-                  onClick={(e) => e.stopPropagation()}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    ptApi.exportProject(p.id, p.name).catch(() => toast.error("Failed to export"));
+                  }}
                   className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-gray-500 dark:text-slate-400 hover:text-primary-600 dark:hover:text-primary-400"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" /> Export workbook
-                </a>
+                </button>
               </div>
             ))}
           </div>
         )}
       </div>
-    </EngineerLayout>
+    </CentralPageLayout>
   );
 }

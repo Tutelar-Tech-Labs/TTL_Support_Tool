@@ -57,7 +57,25 @@ export const ptApi = {
   createProject: (body) => post(`${BASE}/projects`, body),
   updateProject: (id, body) => patch(`${BASE}/projects/${id}`, body),
   deleteProject: (id) => del(`${BASE}/projects/${id}`),
-  exportProjectUrl: (id) => `${API_URL}${BASE}/projects/${id}/export`,
+  exportProject: async (id, fallbackName = "project") => {
+    const res = await fetch(`${API_URL}${BASE}/projects/${id}/export`, { headers: getHeaders() });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.message || `HTTP ${res.status}`);
+    }
+    const disposition = res.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="?([^"]+)"?/);
+    const filename = match ? match[1] : `${fallbackName}_tracker.xlsx`;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 
   createMilestone: (projectId, body) => post(`${BASE}/projects/${projectId}/milestones`, body),
   updateMilestone: (id, body) => patch(`${BASE}/milestones/${id}`, body),

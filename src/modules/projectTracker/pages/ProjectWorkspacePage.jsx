@@ -79,12 +79,12 @@ export default function ProjectWorkspacePage({ type = "project" }) {
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <a
-                href={ptApi.exportProjectUrl(id)}
+              <button
+                onClick={() => ptApi.exportProject(id, project.name).catch((err) => toast.error(err.message || "Failed to export"))}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-gray-200 dark:border-servicenow-light text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-servicenow-light transition-colors"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" /> Export Workbook
-              </a>
+              </button>
               <button
                 onClick={handleDeleteProject}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"

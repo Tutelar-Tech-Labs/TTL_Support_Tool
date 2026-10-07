@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, ArrowRight, FileText, ArrowLeft, Trash2 } from "lucide-react";
+import { Plus, ArrowRight, FileText, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
-import EngineerLayout from "../../../components/common/EngineerLayout";
+import CentralPageLayout from "../../../components/common/CentralPageLayout";
 import { ptApi } from "../api/ptApi";
 import { PROJECT_TYPES } from "../statusConfig";
 
@@ -44,15 +44,8 @@ export default function TemplateListPage() {
     "text-sm text-gray-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/50";
 
   return (
-    <EngineerLayout>
+    <CentralPageLayout activeTabId="projects">
       <div className="p-6 md:p-8 max-w-[1100px] mx-auto w-full">
-        <button
-          onClick={() => navigate(-1)}
-          className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white mb-4"
-        >
-          <ArrowLeft className="w-4 h-4" /> Back
-        </button>
-
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-1">Project & POC Templates</h1>
         <p className="text-sm text-gray-500 dark:text-slate-400 mb-6">
           Templates are a baseline only — editing an individual project never changes the template it was created from.
@@ -117,6 +110,6 @@ export default function TemplateListPage() {
           </div>
         )}
       </div>
-    </EngineerLayout>
+    </CentralPageLayout>
   );
 }
