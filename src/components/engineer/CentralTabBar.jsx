@@ -65,7 +65,7 @@ export const TABS = [
         title: "My Tickets",
         desc: "Everything assigned to you across customers, sorted by due date.",
         icon: Ticket,
-        navigate: "/engineer/dashboard",
+        action: "tickets",
       },
       {
         title: "Projects",

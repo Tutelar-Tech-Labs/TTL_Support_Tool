@@ -4,6 +4,7 @@ import { useTheme } from "../../context/ThemeContext";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import CentralTabBar, { TABS } from "./CentralTabBar";
+import TicketsBrowser from "./TicketsBrowser";
 
 /* ────────────────────────────────────────────────────────────
    OPTION CARD – uses app's real gradient/border tokens
@@ -30,7 +31,7 @@ function OptionCard({ card, onClick }) {
         <h3 className="font-semibold text-gray-900 dark:text-white text-sm leading-snug">
           {card.title}
         </h3>
-        {card.navigate && (
+        {(card.navigate || card.action) && (
           <ChevronRight className="w-4 h-4 text-gray-400 dark:text-slate-500 group-hover:text-primary-500 transition-colors shrink-0 mt-0.5" />
         )}
       </div>
@@ -58,9 +59,13 @@ function OptionCard({ card, onClick }) {
 /* ────────────────────────────────────────────────────────────
    TAB CONTENT
    ──────────────────────────────────────────────────────────── */
-function TabContent({ tab, navigate, userRole }) {
+function TabContent({ tab, navigate, userRole, ticketsBrowserOpen, setTicketsBrowserOpen }) {
   if (tab.component === "dashboard-embedded") {
     return <div className="p-6 md:p-8 max-w-[1400px] mx-auto w-full" />;
+  }
+
+  if (tab.id === "customer-engagement" && ticketsBrowserOpen) {
+    return <TicketsBrowser onBack={() => setTicketsBrowserOpen(false)} />;
   }
 
   return (
@@ -93,7 +98,13 @@ function TabContent({ tab, navigate, userRole }) {
           <OptionCard
             key={idx}
             card={card}
-            onClick={card.navigate ? () => navigate(card.navigate) : undefined}
+            onClick={
+              card.action === "tickets"
+                ? () => setTicketsBrowserOpen(true)
+                : card.navigate
+                ? () => navigate(card.navigate)
+                : undefined
+            }
           />
         ))}
       </div>
@@ -113,11 +124,13 @@ export default function EngineerCentral() {
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const userRole = localStorage.getItem("userRole");
+  const [ticketsBrowserOpen, setTicketsBrowserOpen] = useState(false);
 
   const currentTab = TABS.find((t) => t.id === activeTab) || TABS[0];
 
   const handleTabClick = (tabId) => {
     setActiveTab(tabId);
+    setTicketsBrowserOpen(false);
     setSearchParams(tabId === "dashboard" ? {} : { tab: tabId });
   };
 
@@ -134,7 +147,13 @@ export default function EngineerCentral() {
 
         {/* ── BODY ─────────────────────────────────────────────────── */}
         <div className="flex-1 bg-gradient-to-br from-slate-50 to-slate-100 dark:from-servicenow dark:via-servicenow dark:to-servicenow">
-          <TabContent tab={currentTab} navigate={navigate} userRole={userRole} />
+          <TabContent
+            tab={currentTab}
+            navigate={navigate}
+            userRole={userRole}
+            ticketsBrowserOpen={ticketsBrowserOpen}
+            setTicketsBrowserOpen={setTicketsBrowserOpen}
+          />
         </div>
 
       </div>

@@ -245,6 +245,14 @@ export function TicketsTable({ tickets, onTicketClick, actionLabel = "View", onA
                 <>
                 <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-white">
                   {ticket.ticket_number || ticket.id}
+                  {(ticket.escalatedEngineer || ticket.escalated_engineer) && (
+                    <span
+                      title={`Escalated to ${ticket.escalatedEngineer || ticket.escalated_engineer}`}
+                      className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-900"
+                    >
+                      Escalated
+                    </span>
+                  )}
                 </td>
                 <td className="px-6 py-4">
                   <span

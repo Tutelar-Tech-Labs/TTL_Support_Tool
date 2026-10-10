@@ -8,6 +8,7 @@ import {
   getTicketById,
   updateTicket,
   transferTicket,
+  escalateTicket,
   deleteAttachment,
   deleteTicket,
   sendFeedbackEmail
@@ -37,6 +38,7 @@ router.get("/dashboard", verifyToken, getTickets);
 router.get("/:id", verifyToken, getTicketById);
 router.put("/:id", verifyToken, upload.single("attachment"), updateTicket);
 router.put("/:id/transfer", verifyToken, transferTicket);
+router.put("/:id/escalate", verifyToken, escalateTicket);
 router.delete("/:id", verifyToken, deleteTicket);
 router.delete("/:ticketId/attachments/:attachmentId", verifyToken, deleteAttachment);
 router.post("/:id/feedback-email", verifyToken, upload.single("feedback"), sendFeedbackEmail);

@@ -69,6 +69,8 @@ export default function EngineerDashboard({ embedded = false }) {
   const [filterStartDate, setFilterStartDate] = useState(() => sessionStorage.getItem('eng_filterStartDate') || '');
   const [filterEndDate, setFilterEndDate] = useState(() => sessionStorage.getItem('eng_filterEndDate') || '');
   const [searchTicketId, setSearchTicketId] = useState(() => sessionStorage.getItem('eng_searchTicketId') || '');
+  // Filter for the "Other Tickets" section — lets you narrow it down to one engineer's tickets by name
+  const [filterOtherEngineer, setFilterOtherEngineer] = useState(() => sessionStorage.getItem('eng_filterOtherEngineer') || 'All');
 
   useEffect(() => {
     sessionStorage.setItem('eng_filterCustomer', filterCustomer);
@@ -78,7 +80,8 @@ export default function EngineerDashboard({ embedded = false }) {
     sessionStorage.setItem('eng_filterStartDate', filterStartDate);
     sessionStorage.setItem('eng_filterEndDate', filterEndDate);
     sessionStorage.setItem('eng_searchTicketId', searchTicketId);
-  }, [filterCustomer, filterProduct, filterStatus, excludeStatus, filterStartDate, filterEndDate, searchTicketId]);
+    sessionStorage.setItem('eng_filterOtherEngineer', filterOtherEngineer);
+  }, [filterCustomer, filterProduct, filterStatus, excludeStatus, filterStartDate, filterEndDate, searchTicketId, filterOtherEngineer]);
 
   const [registeredCustomers, setRegisteredCustomers] = useState([]);
 
@@ -94,7 +97,8 @@ export default function EngineerDashboard({ embedded = false }) {
         const mappedTickets = data.map(t => ({
           ...t,
           openDate: t.open_date ? new Date(t.open_date).toLocaleDateString('en-CA') : '',
-          assignedEngineer: t.assigned_engineer
+          assignedEngineer: t.assigned_engineer,
+          escalatedEngineer: t.escalated_engineer
         }));
         setTickets(mappedTickets);
       } catch (error) {
@@ -196,13 +200,15 @@ export default function EngineerDashboard({ embedded = false }) {
   };
 
   const userName = localStorage.getItem("userName");
-  const myTickets = tickets.filter(t => t.assignedEngineer === userName);
-  const otherTickets = tickets.filter(t => t.assignedEngineer !== userName);
+  const isMine = (t) => t.assignedEngineer === userName || t.escalatedEngineer === userName;
+  const myTickets = tickets.filter(isMine);
+  const otherTickets = tickets.filter(t => !isMine(t));
 
   // Unique lists for filter dropdowns (combining registered & ticket customers)
   const uniqueCustomers = ['All', ...getUniqueFilterValues([...registeredCustomers, ...tickets.map(t => t.customer)])];
   const uniqueProducts = ['All', ...getUniqueFilterValues(tickets.map(t => t.product))];
   const uniqueStatuses = ['All', 'Open', 'In Progress', 'Pending Customer', 'Pending TAC', 'Closed'];
+  const uniqueOtherEngineers = ['All', ...getUniqueFilterValues(otherTickets.map(t => t.assignedEngineer))];
 
   // Apply filter to my tickets
   const filteredMyTickets = myTickets.filter(t => {
@@ -232,12 +238,17 @@ export default function EngineerDashboard({ embedded = false }) {
     return matchCustomer && matchProduct && matchStatus && matchDate && matchSearch;
   });
 
-  // Filter tickets that are either assigned to the user or have access granted
+  // Apply the engineer-name filter to the "Other Tickets" list
+  const filteredOtherTickets = otherTickets.filter(t => {
+    if (filterOtherEngineer === 'All') return true;
+    return t.assignedEngineer && formatFilterName(t.assignedEngineer).toLowerCase() === filterOtherEngineer.toLowerCase();
+  });
+
+  // Filter tickets that are either assigned/escalated to the user or have access granted
   const accessibleTickets = tickets.filter(t => {
-    const isAssigned = t.assignedEngineer === userName;
     const access = myApprovals[t.id];
     const hasAccess = access === 1 || access === true;
-    return isAssigned || hasAccess;
+    return isMine(t) || hasAccess;
   });
 
   const stats = {
@@ -459,11 +470,25 @@ export default function EngineerDashboard({ embedded = false }) {
         </div>
 
         <div className="mb-8">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">
-            Other Tickets
-          </h2>
+          <div className="flex items-center justify-between mb-4 gap-4 flex-wrap">
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+              Other Tickets
+            </h2>
+            <div className="flex items-center gap-2">
+              <select
+                value={filterOtherEngineer}
+                onChange={(e) => setFilterOtherEngineer(e.target.value)}
+                className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white"
+              >
+                <option value="All">All Engineers</option>
+                {uniqueOtherEngineers.filter(e => e !== 'All').map(e => (
+                  <option key={e} value={e}>{e}</option>
+                ))}
+              </select>
+            </div>
+          </div>
           <TicketsTable
-            tickets={otherTickets}
+            tickets={filteredOtherTickets}
             onTicketClick={(ticketId) => {
                const access = myApprovals[ticketId];
                if (access === 1 || access === true) navigate(`/tickets/${ticketId}`);

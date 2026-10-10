@@ -261,7 +261,7 @@ export default function AdminDashboard({ embedded = false }) {
   // Filter Logic
   const uniqueCustomers = ['All', ...getUniqueFilterValues([...registeredCustomers, ...tickets.map(t => t.customer)])];
   const uniqueProducts = ['All', ...getUniqueFilterValues(tickets.map(t => t.product))];
-  const uniqueEngineers = ['All', ...getUniqueFilterValues(tickets.map(t => t.assigned_engineer))];
+  const uniqueEngineers = ['All', ...getUniqueFilterValues([...tickets.map(t => t.assigned_engineer), ...tickets.map(t => t.escalated_engineer)])];
   const uniqueStatuses = ['All', 'Open', 'In Progress', 'Pending Customer', 'Pending TAC', 'Closed'];
 
   const filteredTickets = tickets.filter(t => {
@@ -269,8 +269,9 @@ export default function AdminDashboard({ embedded = false }) {
       (t.customer && formatFilterName(t.customer).toLowerCase() === filterCustomer.toLowerCase());
     const matchProduct = filterProduct === 'All' || 
       (t.product && formatFilterName(t.product).toLowerCase() === filterProduct.toLowerCase());
-    const matchEngineer = filterEngineer === 'All' || 
-      (t.assigned_engineer && formatFilterName(t.assigned_engineer).toLowerCase() === filterEngineer.toLowerCase());
+    const matchEngineer = filterEngineer === 'All' ||
+      (t.assigned_engineer && formatFilterName(t.assigned_engineer).toLowerCase() === filterEngineer.toLowerCase()) ||
+      (t.escalated_engineer && formatFilterName(t.escalated_engineer).toLowerCase() === filterEngineer.toLowerCase());
     
     let matchStatus = true;
     if (filterStatus !== 'All') {
