@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import CentralTabBar, { TABS } from "./CentralTabBar";
 import TicketsBrowser from "./TicketsBrowser";
+import CustomerFeedbackPanel from "./CustomerFeedbackPanel";
 
 /* ────────────────────────────────────────────────────────────
    OPTION CARD – uses app's real gradient/border tokens
@@ -59,13 +60,16 @@ function OptionCard({ card, onClick }) {
 /* ────────────────────────────────────────────────────────────
    TAB CONTENT
    ──────────────────────────────────────────────────────────── */
-function TabContent({ tab, navigate, userRole, ticketsBrowserOpen, setTicketsBrowserOpen }) {
+function TabContent({ tab, navigate, userRole, activeSection, setActiveSection }) {
   if (tab.component === "dashboard-embedded") {
     return <div className="p-6 md:p-8 max-w-[1400px] mx-auto w-full" />;
   }
 
-  if (tab.id === "customer-engagement" && ticketsBrowserOpen) {
-    return <TicketsBrowser onBack={() => setTicketsBrowserOpen(false)} />;
+  if (tab.id === "customer-engagement" && activeSection === "tickets") {
+    return <TicketsBrowser onBack={() => setActiveSection(null)} />;
+  }
+  if (tab.id === "customer-engagement" && activeSection === "feedback") {
+    return <CustomerFeedbackPanel onBack={() => setActiveSection(null)} />;
   }
 
   return (
@@ -99,8 +103,8 @@ function TabContent({ tab, navigate, userRole, ticketsBrowserOpen, setTicketsBro
             key={idx}
             card={card}
             onClick={
-              card.action === "tickets"
-                ? () => setTicketsBrowserOpen(true)
+              card.action
+                ? () => setActiveSection(card.action)
                 : card.navigate
                 ? () => navigate(card.navigate)
                 : undefined
@@ -124,13 +128,13 @@ export default function EngineerCentral() {
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const userRole = localStorage.getItem("userRole");
-  const [ticketsBrowserOpen, setTicketsBrowserOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState(null);
 
   const currentTab = TABS.find((t) => t.id === activeTab) || TABS[0];
 
   const handleTabClick = (tabId) => {
     setActiveTab(tabId);
-    setTicketsBrowserOpen(false);
+    setActiveSection(null);
     setSearchParams(tabId === "dashboard" ? {} : { tab: tabId });
   };
 
@@ -151,8 +155,8 @@ export default function EngineerCentral() {
             tab={currentTab}
             navigate={navigate}
             userRole={userRole}
-            ticketsBrowserOpen={ticketsBrowserOpen}
-            setTicketsBrowserOpen={setTicketsBrowserOpen}
+            activeSection={activeSection}
+            setActiveSection={setActiveSection}
           />
         </div>
 

@@ -101,6 +101,7 @@ export const TABS = [
         title: "Customer Feedback",
         desc: "Feedback, ratings, and comments shared by customers about your work.",
         icon: MessageCircle,
+        action: "feedback",
       },
     ],
   },
