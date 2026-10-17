@@ -13,7 +13,10 @@ export default function EngineerLayout({ children }) {
 
   const getCurrentPage = () => {
     const path = location.pathname;
+    const tab = new URLSearchParams(location.search).get('tab');
     if (path === '/dashboard') return 'dashboard';
+    if (path.startsWith('/engineer/projects') || path.startsWith('/engineer/pocs') || path.startsWith('/engineer/project-templates')) return 'projects-poc';
+    if ((path === '/engineer/dashboard' || path === '/engineer/central') && tab === 'projects') return 'projects-poc';
     if (path === '/engineer/dashboard' || path === '/engineer/central' || path === '/admin/dashboard') return 'engineer-dashboard';
     if (path === '/sales/dashboard') return 'sales-dashboard';
     if (path === '/sales/create') return 'create-opportunity';
@@ -49,6 +52,9 @@ export default function EngineerLayout({ children }) {
         break;
       case 'engineer-dashboard':
         navigate('/engineer/dashboard');
+        break;
+      case 'projects-poc':
+        navigate('/engineer/projects-pocs');
         break;
       case 'profile':
         navigate('/engineer/dashboard/profile');

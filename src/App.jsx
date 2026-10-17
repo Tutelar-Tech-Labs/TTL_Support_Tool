@@ -45,6 +45,7 @@ import CyclesPage from "./modules/projects/pages/CyclesPage";
 import CycleDetailPage from "./modules/projects/pages/CycleDetailPage";
 // Project & POC Tracker (template-based) Module Imports
 import ProjectListPage from "./modules/projectTracker/pages/ProjectListPage";
+import ProjectsPocsHubPage from "./modules/projectTracker/pages/ProjectsPocsHubPage";
 import CreateProjectPage from "./modules/projectTracker/pages/CreateProjectPage";
 import ProjectWorkspacePage from "./modules/projectTracker/pages/ProjectWorkspacePage";
 import TemplateListPage from "./modules/projectTracker/pages/TemplateListPage";
@@ -305,6 +306,11 @@ export default function App() {
         } />
 
         {/* Project & POC Tracker (template-based) Routes */}
+        <Route path="/engineer/projects-pocs" element={
+          <ProtectedRoute>
+            <ProjectsPocsHubPage />
+          </ProtectedRoute>
+        } />
         <Route path="/engineer/project-templates" element={
           <ProtectedRoute>
             <TemplateListPage />
@@ -317,7 +323,7 @@ export default function App() {
         } />
         <Route path="/engineer/projects" element={
           <ProtectedRoute>
-            <ProjectListPage type="project" />
+            <ProjectListPage />
           </ProtectedRoute>
         } />
         <Route path="/engineer/projects/new" element={
@@ -330,11 +336,7 @@ export default function App() {
             <ProjectWorkspacePage type="project" />
           </ProtectedRoute>
         } />
-        <Route path="/engineer/pocs" element={
-          <ProtectedRoute>
-            <ProjectListPage type="poc" />
-          </ProtectedRoute>
-        } />
+        <Route path="/engineer/pocs" element={<Navigate to="/engineer/projects" replace />} />
         <Route path="/engineer/pocs/new" element={
           <ProtectedRoute>
             <CreateProjectPage type="poc" />

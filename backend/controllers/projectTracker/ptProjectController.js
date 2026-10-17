@@ -5,7 +5,7 @@ import { withExpectedCompletion } from "../../utils/ptHelpers.js";
 
 export const listProjects = async (req, res) => {
   try {
-    const { type } = req.query;
+    const { type, mine } = req.query;
     let sql = `
       SELECT p.*, c.name AS customer_name, o.name AS owner_name,
         (SELECT COUNT(*) FROM pt_milestones m WHERE m.project_id = p.id) AS milestone_count,
@@ -14,10 +14,18 @@ export const listProjects = async (req, res) => {
       LEFT JOIN customers c ON c.id = p.customer_id
       LEFT JOIN users o ON o.id = p.project_owner_id
     `;
+    const conditions = [];
     const params = [];
     if (type) {
-      sql += " WHERE p.type = ?";
+      conditions.push("p.type = ?");
       params.push(type);
+    }
+    if (mine === "true") {
+      conditions.push("p.project_owner_id = ?");
+      params.push(req.user.id);
+    }
+    if (conditions.length) {
+      sql += " WHERE " + conditions.join(" AND ");
     }
     sql += " ORDER BY p.created_at DESC";
     const [rows] = await db.query(sql, params);

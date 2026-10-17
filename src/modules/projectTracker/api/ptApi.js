@@ -52,7 +52,13 @@ export const ptApi = {
   deleteTemplateGoliveItem: (id) => del(`${BASE}/templates/golive-items/${id}`),
 
   // Projects / POCs
-  listProjects: (type) => get(`${BASE}/projects${type ? `?type=${type}` : ""}`),
+  listProjects: (type, { mine } = {}) => {
+    const params = new URLSearchParams();
+    if (type) params.set("type", type);
+    if (mine) params.set("mine", "true");
+    const qs = params.toString();
+    return get(`${BASE}/projects${qs ? `?${qs}` : ""}`);
+  },
   getProject: (id) => get(`${BASE}/projects/${id}`),
   createProject: (body) => post(`${BASE}/projects`, body),
   updateProject: (id, body) => patch(`${BASE}/projects/${id}`, body),
