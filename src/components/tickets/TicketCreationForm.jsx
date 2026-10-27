@@ -341,6 +341,7 @@ export default function TicketCreationForm() {
                   <option value="BCP">BCP</option>
                   <option value="Upgrade">Upgrade</option>
                   <option value="Internal">Internal</option>
+                  <option value="Personal">Personal</option>
                 </select>
               </div>
 

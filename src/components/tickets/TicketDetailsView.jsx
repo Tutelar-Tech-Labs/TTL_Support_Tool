@@ -7,6 +7,8 @@ import {
   StickyNote, CheckCircle, MessageSquare, Power, Trophy
 } from "lucide-react";
 import EngineerLayout from "../common/EngineerLayout";
+import TicketSubtasks from "./TicketSubtasks";
+import TicketAssociations from "./TicketAssociations";
 import TimeInput from '../common/TimeInput';
 import { getTimestamp, formatDuration } from "../../utils/time";
 import { employeeAPI } from "../../modules/attendance/api/employee";
@@ -90,6 +92,7 @@ export default function TicketDetailsView() {
           technologyDomain: t.technology_domain,
           customerName: t.customer_name,
           customerId: t.customer_serial_no, // Using serial no as ID for now
+          customerDbId: t.customer_id ?? null, // Real FK to customers.id, when present
           contactName: t.contact_name,
           phone: t.contact_phone,
           email: t.contact_email,
@@ -114,6 +117,7 @@ export default function TicketDetailsView() {
           closeDate: t.close_date,
           timeline: timelineData,
           attachments: data.attachments || [],
+          subtasks: data.subtasks || [],
           createdByName: t.created_by_name
         });
         setInitialStatus(t.status);
@@ -1393,6 +1397,28 @@ export default function TicketDetailsView() {
                 )}
               </div>
             </div>
+
+            {/* Sub-tasks Section */}
+            <TicketSubtasks
+              ticketId={ticket.id}
+              subtasks={ticket.subtasks}
+              setSubtasks={(updater) =>
+                setTicket((prev) => ({
+                  ...prev,
+                  subtasks: typeof updater === "function" ? updater(prev.subtasks) : updater,
+                }))
+              }
+              canEdit={canEdit}
+              apiUrl={API_URL}
+            />
+
+            {/* Associations Section */}
+            <TicketAssociations
+              ticketId={ticket.id}
+              customerId={ticket.customerDbId}
+              canEdit={canEdit}
+              apiUrl={API_URL}
+            />
 
             {ticket.status === 'Closed' && (
               <div className="bg-white dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-200 dark:border-servicenow-dark p-6">

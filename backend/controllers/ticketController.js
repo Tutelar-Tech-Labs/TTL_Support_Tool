@@ -368,6 +368,11 @@ export const getTicketById = async (req, res) => {
       [id]
     );
 
+    const [subtasks] = await db.query(
+      "SELECT * FROM ticket_subtasks WHERE ticket_id = ? ORDER BY sequence ASC, id ASC",
+      [id]
+    );
+
     const ticket = tickets[0];
 
     // Force override stale values using JOIN data
@@ -417,7 +422,8 @@ export const getTicketById = async (req, res) => {
 
     res.json({
       ticket,
-      attachments
+      attachments,
+      subtasks
     });
   } catch (error) {
     console.error("Get ticket error:", error);
@@ -855,5 +861,69 @@ export const escalateTicket = async (req, res) => {
   } catch (error) {
     console.error("Escalate ticket error:", error);
     res.status(500).json({ message: "Server error escalating ticket" });
+  }
+};
+
+// ─── Sub-tasks (local to a single ticket) ──────────────────────────────────
+
+export const createTicketSubtask = async (req, res) => {
+  try {
+    const { ticketId } = req.params;
+    const { title, dependency, due_date } = req.body;
+    if (!title || !title.trim()) {
+      return res.status(400).json({ message: "Sub-task title is required" });
+    }
+
+    const [[{ nextSeq }]] = await db.query(
+      "SELECT COALESCE(MAX(sequence), 0) + 1 AS nextSeq FROM ticket_subtasks WHERE ticket_id = ?",
+      [ticketId]
+    );
+
+    const [result] = await db.query(
+      "INSERT INTO ticket_subtasks (ticket_id, title, dependency, due_date, sequence) VALUES (?, ?, ?, ?, ?)",
+      [ticketId, title.trim(), dependency || null, due_date || null, nextSeq]
+    );
+
+    const [[subtask]] = await db.query("SELECT * FROM ticket_subtasks WHERE id = ?", [result.insertId]);
+    res.status(201).json(subtask);
+  } catch (error) {
+    console.error("Create ticket subtask error:", error);
+    res.status(500).json({ message: "Server error creating sub-task" });
+  }
+};
+
+export const updateTicketSubtask = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const fields = ["title", "is_done", "dependency", "due_date"];
+    const updates = [];
+    const params = [];
+    for (const f of fields) {
+      if (f in req.body) {
+        updates.push(`${f} = ?`);
+        params.push(f === "is_done" ? (req.body[f] ? 1 : 0) : (req.body[f] === "" ? null : req.body[f]));
+      }
+    }
+    if (updates.length === 0) return res.json({ message: "Nothing to update" });
+    params.push(id);
+    await db.query(`UPDATE ticket_subtasks SET ${updates.join(", ")} WHERE id = ?`, params);
+
+    const [[subtask]] = await db.query("SELECT * FROM ticket_subtasks WHERE id = ?", [id]);
+    if (!subtask) return res.status(404).json({ message: "Sub-task not found" });
+    res.json(subtask);
+  } catch (error) {
+    console.error("Update ticket subtask error:", error);
+    res.status(500).json({ message: "Server error updating sub-task" });
+  }
+};
+
+export const deleteTicketSubtask = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await db.query("DELETE FROM ticket_subtasks WHERE id = ?", [id]);
+    res.json({ message: "Sub-task deleted" });
+  } catch (error) {
+    console.error("Delete ticket subtask error:", error);
+    res.status(500).json({ message: "Server error deleting sub-task" });
   }
 };

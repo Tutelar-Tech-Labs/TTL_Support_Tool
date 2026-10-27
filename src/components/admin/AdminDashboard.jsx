@@ -10,6 +10,7 @@ import { StatsCard } from "../common/StatsCard";
 import { TicketsTable } from "../tickets/TicketsTable";
 import { useTheme } from "../../context/ThemeContext";
 import { isSuperAdmin } from "../../utils/superAdmin";
+import { isPersonalTicket } from "../../utils/ticketType";
 import {
   PieChart,
   Pie,
@@ -77,6 +78,7 @@ export default function AdminDashboard({ embedded = false }) {
   const [filterEngineer, setFilterEngineer] = useState(() => sessionStorage.getItem('admin_filterEngineer') || 'All');
   const [filterStatus, setFilterStatus] = useState(() => sessionStorage.getItem('admin_filterStatus') || 'All');
   const [excludeStatus, setExcludeStatus] = useState(() => sessionStorage.getItem('admin_excludeStatus') === 'true');
+  const [filterType, setFilterType] = useState(() => sessionStorage.getItem('admin_filterType') || 'All');
   const [filterStartDate, setFilterStartDate] = useState(() => sessionStorage.getItem('admin_filterStartDate') || '');
   const [filterEndDate, setFilterEndDate] = useState(() => sessionStorage.getItem('admin_filterEndDate') || '');
   const [searchTicketId, setSearchTicketId] = useState(() => sessionStorage.getItem('admin_searchTicketId') || '');
@@ -87,10 +89,11 @@ export default function AdminDashboard({ embedded = false }) {
     sessionStorage.setItem('admin_filterEngineer', filterEngineer);
     sessionStorage.setItem('admin_filterStatus', filterStatus);
     sessionStorage.setItem('admin_excludeStatus', excludeStatus ? 'true' : 'false');
+    sessionStorage.setItem('admin_filterType', filterType);
     sessionStorage.setItem('admin_filterStartDate', filterStartDate);
     sessionStorage.setItem('admin_filterEndDate', filterEndDate);
     sessionStorage.setItem('admin_searchTicketId', searchTicketId);
-  }, [filterCustomer, filterProduct, filterEngineer, filterStatus, excludeStatus, filterStartDate, filterEndDate, searchTicketId]);
+  }, [filterCustomer, filterProduct, filterEngineer, filterStatus, excludeStatus, filterType, filterStartDate, filterEndDate, searchTicketId]);
 
   const [registeredCustomers, setRegisteredCustomers] = useState([]);
 
@@ -249,6 +252,7 @@ export default function AdminDashboard({ embedded = false }) {
     setFilterEngineer('All');
     setFilterStatus('All');
     setExcludeStatus(false);
+    setFilterType('All');
     setFilterStartDate('');
     setFilterEndDate('');
     setSearchTicketId('');
@@ -263,16 +267,20 @@ export default function AdminDashboard({ embedded = false }) {
   const uniqueProducts = ['All', ...getUniqueFilterValues(tickets.map(t => t.product))];
   const uniqueEngineers = ['All', ...getUniqueFilterValues([...tickets.map(t => t.assigned_engineer), ...tickets.map(t => t.escalated_engineer)])];
   const uniqueStatuses = ['All', 'Open', 'In Progress', 'Pending Customer', 'Pending TAC', 'Closed'];
+  const uniqueTypes = ['All', ...getUniqueFilterValues(tickets.map(t => t.type))];
 
+  // Tickets marked "Personal" are for individual use and stay out of the
+  // default main table/dashboard — they only show when the Ticket Type
+  // filter explicitly asks for "Personal" or a direct ticket ID search finds one.
   const filteredTickets = tickets.filter(t => {
-    const matchCustomer = filterCustomer === 'All' || 
+    const matchCustomer = filterCustomer === 'All' ||
       (t.customer && formatFilterName(t.customer).toLowerCase() === filterCustomer.toLowerCase());
-    const matchProduct = filterProduct === 'All' || 
+    const matchProduct = filterProduct === 'All' ||
       (t.product && formatFilterName(t.product).toLowerCase() === filterProduct.toLowerCase());
     const matchEngineer = filterEngineer === 'All' ||
       (t.assigned_engineer && formatFilterName(t.assigned_engineer).toLowerCase() === filterEngineer.toLowerCase()) ||
       (t.escalated_engineer && formatFilterName(t.escalated_engineer).toLowerCase() === filterEngineer.toLowerCase());
-    
+
     let matchStatus = true;
     if (filterStatus !== 'All') {
       const statusLower = t.status ? formatFilterName(t.status).toLowerCase() : '';
@@ -282,6 +290,9 @@ export default function AdminDashboard({ embedded = false }) {
         (filterStatus === 'Pending TAC' && (statusLower === 'pending with palo alto tac' || statusLower === 'pending tac'));
       matchStatus = excludeStatus ? !isSameStatus : isSameStatus;
     }
+    const matchType = filterType === 'All' ||
+      (t.type && formatFilterName(t.type).toLowerCase() === filterType.toLowerCase());
+
     const s = searchTicketId.trim().toLowerCase();
     const matchSearch = s === '' || (String(t.ticket_number || '').toLowerCase().includes(s)) || String(t.id).includes(s);
 
@@ -295,7 +306,12 @@ export default function AdminDashboard({ embedded = false }) {
       matchDate = ticketDate >= start && ticketDate <= end;
     }
 
-    return matchCustomer && matchProduct && matchEngineer && matchStatus && matchDate && matchSearch;
+    if (isPersonalTicket(t)) {
+      const explicitlyRequested = filterType.toLowerCase() === 'personal' || (s !== '' && matchSearch);
+      if (!explicitlyRequested) return false;
+    }
+
+    return matchCustomer && matchProduct && matchEngineer && matchStatus && matchType && matchDate && matchSearch;
   });
 
   const handleExportCSV = () => {
@@ -366,26 +382,29 @@ export default function AdminDashboard({ embedded = false }) {
 
   const reimbursementApprovalsCount = reimbursements.filter(r => r.status === 'Pending' || r.status === 'Submitted').length;
 
+  // Dashboard stats/charts always exclude Personal tickets, regardless of filters.
+  const dashboardTickets = tickets.filter(t => !isPersonalTicket(t));
+
   const stats = {
-    total: tickets.length,
-    open: tickets.filter(t => t.status === 'Open').length,
-    closed: tickets.filter(t => t.status === 'Closed').length,
-    critical: tickets.filter(t => t.severity === 'Critical').length,
+    total: dashboardTickets.length,
+    open: dashboardTickets.filter(t => t.status === 'Open').length,
+    closed: dashboardTickets.filter(t => t.status === 'Closed').length,
+    critical: dashboardTickets.filter(t => t.severity === 'Critical').length,
     pendingApprovals: ticketApprovalsCount + reimbursementApprovalsCount,
     pendingTicketApprovals: ticketApprovalsCount,
     pendingReimbursements: reimbursementApprovalsCount,
   };
 
   const severityData = [
-    { name: "Critical", value: tickets.filter(t => t.severity === 'Critical').length, color: "#ef4444" },
-    { name: "High", value: tickets.filter(t => t.severity === 'High').length, color: "#f97316" },
-    { name: "Medium", value: tickets.filter(t => t.severity === 'Medium').length, color: "#eab308" },
-    { name: "Low", value: tickets.filter(t => t.severity === 'Low').length, color: "#22c55e" },
+    { name: "Critical", value: dashboardTickets.filter(t => t.severity === 'Critical').length, color: "#ef4444" },
+    { name: "High", value: dashboardTickets.filter(t => t.severity === 'High').length, color: "#f97316" },
+    { name: "Medium", value: dashboardTickets.filter(t => t.severity === 'Medium').length, color: "#eab308" },
+    { name: "Low", value: dashboardTickets.filter(t => t.severity === 'Low').length, color: "#22c55e" },
   ];
 
   const statusData = [
     { name: "Open", value: stats.open, color: "#3b82f6" },
-    { name: "In Progress", value: tickets.filter(t => t.status === 'In Progress').length, color: "#a855f7" },
+    { name: "In Progress", value: dashboardTickets.filter(t => t.status === 'In Progress').length, color: "#a855f7" },
     { name: "Closed", value: stats.closed, color: "#6b7280" },
   ];
 
@@ -634,6 +653,18 @@ export default function AdminDashboard({ embedded = false }) {
                         </label>
                       )}
                     </div>
+
+                    {/* Ticket Type Filter — the only way "Personal" tickets surface in this table */}
+                    <select
+                      value={filterType}
+                      onChange={(e) => setFilterType(e.target.value)}
+                      className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white"
+                    >
+                      <option value="All">All Types</option>
+                      {uniqueTypes.filter(ty => ty !== 'All').map(ty => (
+                        <option key={ty} value={ty}>{ty}</option>
+                      ))}
+                    </select>
 
                     {/* Date Range Filter */}
                     <div className="flex items-center gap-2">

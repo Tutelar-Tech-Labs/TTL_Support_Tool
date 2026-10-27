@@ -2,12 +2,14 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { TicketsTable } from "../tickets/TicketsTable";
+import { isPersonalTicket } from "../../utils/ticketType";
 
 const SUB_TABS = [
   { id: "my", label: "My Tickets", desc: "Everything assigned or escalated to the selected engineer." },
   { id: "open", label: "Open Tickets", desc: "Tickets not yet closed." },
   { id: "escalations", label: "Escalations", desc: "Tickets escalated to the selected engineer." },
   { id: "closed", label: "Closed Tickets", desc: "Resolved and closed tickets." },
+  { id: "personal", label: "Personal", desc: "Tickets marked Personal for the selected engineer's own use." },
 ];
 
 /**
@@ -67,6 +69,10 @@ export default function TicketsBrowser({ onBack }) {
   const scoped = tickets.filter(isInScope);
 
   const filteredTickets = scoped.filter((t) => {
+    // Personal tickets only show up under the dedicated "Personal" sub-tab.
+    if (subTab === "personal") return isPersonalTicket(t);
+    if (isPersonalTicket(t)) return false;
+
     if (subTab === "closed") return t.status === "Closed";
     if (subTab === "open") return t.status !== "Closed";
     if (subTab === "escalations") return !!t.escalated_engineer;
