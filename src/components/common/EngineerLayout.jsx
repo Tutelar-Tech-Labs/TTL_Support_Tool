@@ -15,7 +15,7 @@ export default function EngineerLayout({ children }) {
     const path = location.pathname;
     const tab = new URLSearchParams(location.search).get('tab');
     if (path === '/dashboard') return 'dashboard';
-    if (path.startsWith('/engineer/projects') || path.startsWith('/engineer/pocs') || path.startsWith('/engineer/project-templates')) return 'projects-poc';
+    if (path.startsWith('/engineer/projects') || path.startsWith('/engineer/pocs') || path.startsWith('/engineer/project-templates') || path.startsWith('/engineer/project-guidelines')) return 'projects-poc';
     if ((path === '/engineer/dashboard' || path === '/engineer/central') && tab === 'projects') return 'projects-poc';
     if (path === '/engineer/dashboard' || path === '/engineer/central' || path === '/admin/dashboard') return 'engineer-dashboard';
     if (path === '/sales/dashboard') return 'sales-dashboard';

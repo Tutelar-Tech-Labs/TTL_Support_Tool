@@ -10,8 +10,9 @@ const STAGE_KEYS = {
   stage1: [
     'decision_maker_name', 'influencer_name', 'purchase_procurement',
     'mapped_product', 'problem_statement', 'meeting_date_dm',
-    'dm_name_meeting', 'rant_date', 'qual_doc_upload',
-    'tech_qual_doc_ready', 'deal_map_org_chart', 'go_no_go'
+    'dm_name_meeting', 'rant_date',
+    'bant_budget', 'bant_authority', 'bant_need', 'bant_timeline',
+    'qual_doc_upload', 'tech_qual_doc_ready', 'deal_map_org_chart', 'go_no_go'
   ],
   stage2: [
     'tech_solution_mapping', 'collect_use_cases', 'align_oem',
@@ -124,8 +125,9 @@ export default function SalesOpportunityView() {
   const [stageData, setStageData] = useState({
     stage1: {
       decision_maker_name: '', influencer_name: '', purchase_procurement: '',
-      mapped_product: '', problem_statement: '', 
+      mapped_product: '', problem_statement: '',
       meeting_date_dm: '', dm_name_meeting: '', rant_date: '',
+      bant_budget: '', bant_authority: '', bant_need: '', bant_timeline: '',
       qual_doc_upload: '', tech_qual_doc_ready: 'No', deal_map_org_chart: '',
       go_no_go: 'No'
     },
@@ -212,6 +214,14 @@ export default function SalesOpportunityView() {
       }
     });
     return Math.round((completedCount / keys.length) * 100);
+  };
+
+  const BANT_FIELDS = ['bant_budget', 'bant_authority', 'bant_need', 'bant_timeline'];
+  const getBantTag = () => {
+    const filledCount = BANT_FIELDS.filter((key) => (stageData.stage1[key] || '').trim() !== '').length;
+    if (filledCount >= 4) return { label: `BANT: ${filledCount}/4`, className: 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300' };
+    if (filledCount >= 2) return { label: `BANT: ${filledCount}/4`, className: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/50 dark:text-yellow-300' };
+    return { label: `BANT: ${filledCount}/4`, className: 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300' };
   };
 
 
@@ -1680,8 +1690,21 @@ export default function SalesOpportunityView() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium mb-1 dark:text-gray-300">Prepare BANT (Date)</label>
+                <label className="flex items-center gap-2 text-sm font-medium mb-1 dark:text-gray-300">
+                  Prepare BANT (Date)
+                  <span className={`px-2 py-0.5 text-xs font-bold rounded-full ${getBantTag().className}`}>{getBantTag().label}</span>
+                </label>
                 <input type="date" className="w-full border p-2 rounded dark:bg-servicenow-dark dark:border-slate-600 dark:text-gray-200" value={stageData.stage1.rant_date} onChange={(e) => handleStageDataChange(1, 'rant_date', e.target.value)} />
+              </div>
+
+              <div className="col-span-full">
+                <label className="block text-sm font-medium mb-1 dark:text-gray-300">BANT</label>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  <input placeholder="Budget" className="border p-2 rounded dark:bg-servicenow-dark dark:border-slate-600 dark:text-gray-200" value={stageData.stage1.bant_budget} onChange={(e) => handleStageDataChange(1, 'bant_budget', e.target.value)} />
+                  <input placeholder="Authority" className="border p-2 rounded dark:bg-servicenow-dark dark:border-slate-600 dark:text-gray-200" value={stageData.stage1.bant_authority} onChange={(e) => handleStageDataChange(1, 'bant_authority', e.target.value)} />
+                  <input placeholder="Need" className="border p-2 rounded dark:bg-servicenow-dark dark:border-slate-600 dark:text-gray-200" value={stageData.stage1.bant_need} onChange={(e) => handleStageDataChange(1, 'bant_need', e.target.value)} />
+                  <input placeholder="Timeline" className="border p-2 rounded dark:bg-servicenow-dark dark:border-slate-600 dark:text-gray-200" value={stageData.stage1.bant_timeline} onChange={(e) => handleStageDataChange(1, 'bant_timeline', e.target.value)} />
+                </div>
               </div>
 
               <FileUpload label="Get or Fill Qualification/Questionnaire (TTL-CUST-PROD-DATE)" stage={1} field="qual_doc_upload" value={stageData.stage1.qual_doc_upload} />

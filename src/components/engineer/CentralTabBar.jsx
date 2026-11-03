@@ -133,8 +133,9 @@ export const TABS = [
       },
       {
         title: "Project Guidelines / Approach",
-        desc: "Coming soon — standard approach and best practices for running projects and POCs.",
+        desc: "Standard approach and best practices for running projects and POCs.",
         icon: BookOpen,
+        navigate: "/engineer/project-guidelines",
       },
     ],
   },

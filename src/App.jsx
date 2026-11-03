@@ -49,6 +49,7 @@ import ProjectsPocsHubPage from "./modules/projectTracker/pages/ProjectsPocsHubP
 import CreateProjectPage from "./modules/projectTracker/pages/CreateProjectPage";
 import ProjectWorkspacePage from "./modules/projectTracker/pages/ProjectWorkspacePage";
 import TemplateListPage from "./modules/projectTracker/pages/TemplateListPage";
+import ProjectGuidelinesPage from "./modules/projectTracker/pages/ProjectGuidelinesPage";
 import TemplateEditorPage from "./modules/projectTracker/pages/TemplateEditorPage";
 
 function RoleDashboard() {
@@ -319,6 +320,11 @@ export default function App() {
         <Route path="/engineer/project-templates/:id" element={
           <ProtectedRoute>
             <TemplateEditorPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/project-guidelines" element={
+          <ProtectedRoute>
+            <ProjectGuidelinesPage />
           </ProtectedRoute>
         } />
         <Route path="/engineer/projects" element={

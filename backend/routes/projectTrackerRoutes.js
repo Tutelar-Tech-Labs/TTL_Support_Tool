@@ -51,10 +51,15 @@ import {
   deleteGoliveItem,
 } from "../controllers/projectTracker/ptProjectController.js";
 import { exportProject } from "../controllers/projectTracker/ptExportController.js";
+import { getGuidelines, updateGuidelines } from "../controllers/projectTracker/ptGuidelinesController.js";
 
 const router = express.Router();
 
 router.use(verifyToken);
+
+// ── Guidelines / Approach ───────────────────────────────────────────────
+router.get("/guidelines", getGuidelines);
+router.patch("/guidelines", updateGuidelines);
 
 // ── Templates ────────────────────────────────────────────────────────────
 router.get("/templates", listTemplates);

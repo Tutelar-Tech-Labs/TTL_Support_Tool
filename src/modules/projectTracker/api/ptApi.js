@@ -24,6 +24,10 @@ const del = (path) => fetch(`${API_URL}${path}`, { method: "DELETE", headers: ge
 const BASE = "/api/project-tracker";
 
 export const ptApi = {
+  // Guidelines / Approach
+  getGuidelines: () => get(`${BASE}/guidelines`),
+  updateGuidelines: (content) => patch(`${BASE}/guidelines`, { content }),
+
   // Templates
   listTemplates: (type) => get(`${BASE}/templates${type ? `?type=${type}` : ""}`),
   getTemplate: (id) => get(`${BASE}/templates/${id}`),
