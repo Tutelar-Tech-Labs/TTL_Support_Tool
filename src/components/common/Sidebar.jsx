@@ -80,6 +80,7 @@ export default function Sidebar({ userRole = 'engineer', currentPage, onNavigate
     {
       icon: Users,
       label: 'Team Management',
+      page: 'attendance',
       roles: ['admin'],
       subItems: [
         { label: 'Employee Management', page: 'admin/employees' },
