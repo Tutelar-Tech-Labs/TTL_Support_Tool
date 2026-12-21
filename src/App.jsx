@@ -5,6 +5,7 @@ import { Toaster } from 'react-hot-toast';
 import LoginPage from "./components/auth/LoginPage";
 import SignupPage from "./components/auth/SignupPage";
 import EngineerDashboard from "./components/engineer/EngineerDashboard";
+import EngineerCentral from "./components/engineer/EngineerCentral";
 import TicketCreationForm from "./components/tickets/TicketCreationForm";
 import TicketDetailsView from "./components/tickets/TicketDetailsView";
 import AdminDashboard from "./components/admin/AdminDashboard";
@@ -42,6 +43,19 @@ import MyWorkPage     from "./modules/projects/pages/MyWorkPage";
 import ProjectSettingsPage from "./modules/projects/pages/ProjectSettingsPage";
 import CyclesPage from "./modules/projects/pages/CyclesPage";
 import CycleDetailPage from "./modules/projects/pages/CycleDetailPage";
+// Project & POC Tracker (template-based) Module Imports
+import ProjectListPage from "./modules/projectTracker/pages/ProjectListPage";
+import ProjectsPocsHubPage from "./modules/projectTracker/pages/ProjectsPocsHubPage";
+import CreateProjectPage from "./modules/projectTracker/pages/CreateProjectPage";
+import ProjectWorkspacePage from "./modules/projectTracker/pages/ProjectWorkspacePage";
+import TemplateListPage from "./modules/projectTracker/pages/TemplateListPage";
+import ProjectGuidelinesPage from "./modules/projectTracker/pages/ProjectGuidelinesPage";
+import TemplateEditorPage from "./modules/projectTracker/pages/TemplateEditorPage";
+
+function RoleDashboard() {
+  const userRole = localStorage.getItem("userRole");
+  return userRole === "admin" ? <AdminDashboard /> : <EngineerDashboard />;
+}
 
 export default function App() {
   return (
@@ -79,9 +93,19 @@ export default function App() {
           </ProtectedRoute>
         } />
 
+        <Route path="/dashboard" element={
+          <ProtectedRoute>
+            <RoleDashboard />
+          </ProtectedRoute>
+        } />
         <Route path="/engineer/dashboard" element={
           <ProtectedRoute>
-            <EngineerDashboard />
+            <EngineerCentral />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/central" element={
+          <ProtectedRoute>
+            <EngineerCentral />
           </ProtectedRoute>
         } />
         <Route path="/engineer/dashboard/profile" element={
@@ -93,7 +117,7 @@ export default function App() {
         } />
         <Route path="/admin/dashboard" element={
           <ProtectedRoute roles={['admin']}>
-            <AdminDashboard />
+            <EngineerCentral />
           </ProtectedRoute>
         } />
         <Route path="/tickets/create" element={
@@ -279,6 +303,54 @@ export default function App() {
         <Route path="/pm/:wsId/projects/:pid/cycles/:cycleId" element={
           <ProtectedRoute>
             <CycleDetailPage />
+          </ProtectedRoute>
+        } />
+
+        {/* Project & POC Tracker (template-based) Routes */}
+        <Route path="/engineer/projects-pocs" element={
+          <ProtectedRoute>
+            <ProjectsPocsHubPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/project-templates" element={
+          <ProtectedRoute>
+            <TemplateListPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/project-templates/:id" element={
+          <ProtectedRoute>
+            <TemplateEditorPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/project-guidelines" element={
+          <ProtectedRoute>
+            <ProjectGuidelinesPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/projects" element={
+          <ProtectedRoute>
+            <ProjectListPage />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/projects/new" element={
+          <ProtectedRoute>
+            <CreateProjectPage type="project" />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/projects/:id" element={
+          <ProtectedRoute>
+            <ProjectWorkspacePage type="project" />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/pocs" element={<Navigate to="/engineer/projects" replace />} />
+        <Route path="/engineer/pocs/new" element={
+          <ProtectedRoute>
+            <CreateProjectPage type="poc" />
+          </ProtectedRoute>
+        } />
+        <Route path="/engineer/pocs/:id" element={
+          <ProtectedRoute>
+            <ProjectWorkspacePage type="poc" />
           </ProtectedRoute>
         } />
 

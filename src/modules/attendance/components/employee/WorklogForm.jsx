@@ -26,12 +26,18 @@ const WorklogForm = ({ onWorklogCreated }) => {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [isLoading, setIsLoading] = useState(false);
   const [customers, setCustomers] = useState([]);
+  const [tickets, setTickets] = useState([]);
 
   useEffect(() => {
+    const apiUrl = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
+    const token = localStorage.getItem('token');
+    const userName = localStorage.getItem('userName');
+
     const fetchCustomers = async () => {
       try {
-        const apiUrl = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
-        const res = await fetch(`${apiUrl}/api/customers`);
+        const res = await fetch(`${apiUrl}/api/customers`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
         if (res.ok) {
           const data = await res.json();
           const list = Array.isArray(data) ? data : (data.customers || []);
@@ -41,7 +47,24 @@ const WorklogForm = ({ onWorklogCreated }) => {
         console.error("Failed to fetch customer list for worklog form:", err);
       }
     };
+
+    const fetchTickets = async () => {
+      try {
+        const res = await fetch(`${apiUrl}/api/tickets/dashboard`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const list = Array.isArray(data) ? data : (data.tickets || []);
+          setTickets(list.filter((t) => t.assigned_engineer === userName));
+        }
+      } catch (err) {
+        console.error("Failed to fetch ticket list for worklog form:", err);
+      }
+    };
+
     fetchCustomers();
+    fetchTickets();
   }, []);
 
   const {
@@ -185,29 +208,31 @@ const WorklogForm = ({ onWorklogCreated }) => {
           {/* Customer Name */}
           <div>
             <label className="label-premium">Customer Name <span className="text-gray-400 font-normal">(Optional)</span></label>
-            <input
-              type="text"
-              list="worklog-customer-list"
+            <select
               {...register('customerName')}
-              placeholder="e.g. Quest Global"
               className="input-premium w-full"
-            />
-            <datalist id="worklog-customer-list">
+            >
+              <option value="">— Select customer —</option>
               {customers.map((c) => (
-                <option key={c.id || c.name} value={c.name} />
+                <option key={c.id || c.name} value={c.name}>{c.name}</option>
               ))}
-            </datalist>
+            </select>
           </div>
 
           {/* Ticket ID */}
           <div>
             <label className="label-premium">Ticket ID <span className="text-gray-400 font-normal">(Optional)</span></label>
-            <input
-              type="text"
+            <select
               {...register('ticketId')}
-              placeholder="e.g. TKT-1234"
               className="input-premium w-full"
-            />
+            >
+              <option value="">— Select ticket —</option>
+              {tickets.map((t) => (
+                <option key={t.id} value={t.ticket_number}>
+                  {t.ticket_number}{t.customer ? ` — ${t.customer}` : ''}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

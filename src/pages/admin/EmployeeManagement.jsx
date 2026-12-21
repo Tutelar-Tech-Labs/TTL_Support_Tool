@@ -4,7 +4,9 @@ import {
   Plus,
   Search,
   UserPlus,
-  Trash2,
+  UserMinus,
+  RotateCcw,
+  Archive,
   User,
   Mail,
   Phone,
@@ -26,11 +28,13 @@ export default function EmployeeManagement() {
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [viewMode, setViewMode] = useState('active'); // 'active' | 'archived'
   const [isRegModalOpen, setIsRegModalOpen] = useState(false);
   const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [assets, setAssets] = useState([]);
   const [assetsLoading, setAssetsLoading] = useState(false);
+  const [availableAssets, setAvailableAssets] = useState([]);
 
   // Registration Form State
   const [regData, setRegData] = useState({
@@ -47,7 +51,8 @@ export default function EmployeeManagement() {
     asset_type: 'Laptop',
     model_no: '',
     serial_no: '',
-    given_date: new Date().toISOString().split('T')[0]
+    given_date: new Date().toISOString().split('T')[0],
+    selected_asset_id: ''
   });
 
   const API_URL = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
@@ -56,7 +61,7 @@ export default function EmployeeManagement() {
     try {
       setLoading(true);
       const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/api/auth/users`, {
+      const response = await fetch(`${API_URL}/api/auth/users?includeArchived=true`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -89,6 +94,23 @@ export default function EmployeeManagement() {
       console.error("Error fetching assets:", error);
     } finally {
       setAssetsLoading(false);
+    }
+  };
+
+  const fetchAvailableAssets = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/api/assets`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setAvailableAssets(Array.isArray(data) ? data.filter(a => a.status === 'available' || a.status === 'returned') : []);
+      }
+    } catch (error) {
+      console.error("Error fetching available assets:", error);
     }
   };
 
@@ -145,22 +167,34 @@ export default function EmployeeManagement() {
     e.preventDefault();
     try {
       const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/api/assets`, {
-        method: 'POST',
+      const { selected_asset_id, ...newAssetFields } = assetData;
+      const existing = selected_asset_id
+        ? availableAssets.find(a => String(a.id) === String(selected_asset_id))
+        : null;
+
+      // Assigning an existing in-stock asset updates that record instead of
+      // creating a duplicate one, and must send every column back or the
+      // backend's full-row UPDATE binds `undefined` and fails.
+      const url = existing ? `${API_URL}/api/assets/${existing.id}` : `${API_URL}/api/assets`;
+      const method = existing ? 'PUT' : 'POST';
+      const body = existing
+        ? { ...existing, user_id: selectedEmployee.id, status: 'assigned', given_date: assetData.given_date }
+        : { user_id: selectedEmployee.id, status: 'assigned', ...newAssetFields };
+
+      const response = await fetch(url, {
+        method,
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({
-          user_id: selectedEmployee.id,
-          ...assetData
-        })
+        body: JSON.stringify(body)
       });
 
       if (response.ok) {
         toast.success("Asset assigned successfully");
-        setAssetData({ asset_type: 'Laptop', model_no: '', serial_no: '', given_date: new Date().toISOString().split('T')[0] });
+        setAssetData({ asset_type: 'Laptop', model_no: '', serial_no: '', given_date: new Date().toISOString().split('T')[0], selected_asset_id: '' });
         fetchUserAssets(selectedEmployee.id);
+        fetchAvailableAssets();
       } else {
         toast.error("Failed to assign asset");
       }
@@ -170,6 +204,8 @@ export default function EmployeeManagement() {
   };
 
   const handleReturnAsset = async (assetId) => {
+    const asset = assets.find(a => a.id === assetId);
+    if (!asset) return;
     try {
       const token = localStorage.getItem("token");
       const response = await fetch(`${API_URL}/api/assets/${assetId}`, {
@@ -179,6 +215,7 @@ export default function EmployeeManagement() {
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
+          ...asset,
           status: 'returned',
           return_date: new Date().toISOString().split('T')[0]
         })
@@ -187,17 +224,60 @@ export default function EmployeeManagement() {
       if (response.ok) {
         toast.success("Asset marked as returned");
         fetchUserAssets(selectedEmployee.id);
+        fetchAvailableAssets();
+      } else {
+        toast.error("Failed to mark asset as returned");
       }
     } catch (error) {
       toast.error("Error updating asset");
     }
   };
 
-  const filteredEmployees = employees.filter(e =>
-    e.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    e.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    e.role.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const handleRelieveEmployee = async (emp) => {
+    if (!window.confirm(`Relieve ${emp.name}?`)) return;
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/api/auth/users/${emp.id}/relieve`, {
+        method: 'PATCH',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (response.ok) {
+        toast.success(`${emp.name} archived`);
+        fetchEmployees();
+      } else {
+        const data = await response.json().catch(() => ({}));
+        toast.error(data.message || "Failed to archive employee");
+      }
+    } catch (error) {
+      toast.error("Error connecting to server");
+    }
+  };
+
+  const handleReinstateEmployee = async (emp) => {
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/api/auth/users/${emp.id}/reinstate`, {
+        method: 'PATCH',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (response.ok) {
+        toast.success(`${emp.name} reinstated`);
+        fetchEmployees();
+      } else {
+        toast.error("Failed to reinstate employee");
+      }
+    } catch (error) {
+      toast.error("Error connecting to server");
+    }
+  };
+
+  const filteredEmployees = employees
+    .filter(e => viewMode === 'archived' ? !!e.relieved_at : !e.relieved_at)
+    .filter(e =>
+      e.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      e.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      e.role.toLowerCase().includes(searchTerm.toLowerCase())
+    );
 
   const getAssetIcon = (type) => {
     switch (type.toLowerCase()) {
@@ -238,6 +318,27 @@ export default function EmployeeManagement() {
           />
         </div>
 
+        {/* View toggle: active vs archived (relieved) employees */}
+        <div className="flex gap-2 mb-6">
+          {[
+            { id: 'active', label: 'Active', icon: UserPlus, count: employees.filter(e => !e.relieved_at).length },
+            { id: 'archived', label: 'Former Employees', icon: Archive, count: employees.filter(e => e.relieved_at).length }
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => setViewMode(tab.id)}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${viewMode === tab.id
+                  ? 'bg-primary-600 text-white shadow-sm'
+                  : 'bg-white dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white'
+                }`}
+            >
+              <tab.icon className="w-4 h-4" />
+              {tab.label}
+              <span className={`text-xs px-1.5 py-0.5 rounded-full ${viewMode === tab.id ? 'bg-white/20' : 'bg-slate-100 dark:bg-slate-800'}`}>{tab.count}</span>
+            </button>
+          ))}
+        </div>
+
         {/* Employee Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {loading ? (
@@ -249,11 +350,11 @@ export default function EmployeeManagement() {
             </div>
           ) : filteredEmployees.length === 0 ? (
             <div className="col-span-full py-20 text-center text-slate-500 font-medium">
-              No employees found matching your search.
+              {viewMode === 'archived' ? "No former employees." : "No employees found matching your search."}
             </div>
           ) : (
             filteredEmployees.map((emp) => (
-              <div key={emp.id} className="bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-6 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-all group shadow-sm">
+              <div key={emp.id} className={`bg-white dark:bg-slate-900/40 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-6 transition-all group shadow-sm ${emp.relieved_at ? 'opacity-70' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'}`}>
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-4">
                     <div className="w-12 h-12 rounded-full bg-primary-600/20 flex items-center justify-center border border-primary-600/30 text-primary-500 font-bold text-xl uppercase text-shadow-glow">
@@ -267,17 +368,37 @@ export default function EmployeeManagement() {
                       </div>
                     </div>
                   </div>
-                  <button
-                    onClick={() => {
-                      setSelectedEmployee(emp);
-                      setIsAssetModalOpen(true);
-                      fetchUserAssets(emp.id);
-                    }}
-                    className="p-2 bg-slate-100 dark:bg-slate-800 group-hover:bg-primary-600 text-slate-500 dark:text-slate-400 group-hover:text-white rounded-lg transition-all"
-                    title="Manage Assets"
-                  >
-                    <Laptop className="w-5 h-5" />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => {
+                        setSelectedEmployee(emp);
+                        setIsAssetModalOpen(true);
+                        fetchUserAssets(emp.id);
+                        fetchAvailableAssets();
+                      }}
+                      className="p-2 bg-slate-100 dark:bg-slate-800 hover:bg-primary-600 text-slate-500 dark:text-slate-400 hover:text-white rounded-lg transition-all"
+                      title="Manage Assets"
+                    >
+                      <Laptop className="w-5 h-5" />
+                    </button>
+                    {emp.relieved_at ? (
+                      <button
+                        onClick={() => handleReinstateEmployee(emp)}
+                        className="p-2 bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 text-slate-500 dark:text-slate-400 hover:text-white rounded-lg transition-all"
+                        title="Reinstate Employee"
+                      >
+                        <RotateCcw className="w-5 h-5" />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleRelieveEmployee(emp)}
+                        className="p-2 bg-slate-100 dark:bg-slate-800 hover:bg-red-600 text-slate-500 dark:text-slate-400 hover:text-white rounded-lg transition-all"
+                        title="Relieve Employee"
+                      >
+                        <UserMinus className="w-5 h-5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="space-y-3">
@@ -289,6 +410,12 @@ export default function EmployeeManagement() {
                     <Phone className="w-4 h-4 text-slate-400 dark:text-slate-600" />
                     <span>{emp.phone || 'N/A'}</span>
                   </div>
+                  {emp.relieved_at && (
+                    <div className="flex items-center gap-2 text-xs text-red-500 dark:text-red-400 pt-1">
+                      <Archive className="w-3.5 h-3.5" />
+                      <span>Relieved on {new Date(emp.relieved_at).toLocaleDateString()}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             ))
@@ -417,7 +544,7 @@ export default function EmployeeManagement() {
                   <select
                     className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none"
                     value={assetData.asset_type}
-                    onChange={(e) => setAssetData({ ...assetData, asset_type: e.target.value })}
+                    onChange={(e) => setAssetData({ ...assetData, asset_type: e.target.value, selected_asset_id: '', model_no: '', serial_no: '' })}
                   >
                     <option value="Laptop">Laptop</option>
                     <option value="Mouse">Mouse</option>
@@ -427,12 +554,49 @@ export default function EmployeeManagement() {
                     <option value="Other">Other Asset</option>
                   </select>
                 </div>
+
+                {(() => {
+                  const matching = availableAssets.filter(a => a.asset_type === assetData.asset_type);
+                  return (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-500 uppercase mb-1.5">
+                        Available in Inventory {matching.length > 0 && `(${matching.length})`}
+                      </label>
+                      <select
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                        value={assetData.selected_asset_id}
+                        onChange={(e) => {
+                          const id = e.target.value;
+                          const picked = matching.find(a => String(a.id) === id);
+                          setAssetData({
+                            ...assetData,
+                            selected_asset_id: id,
+                            model_no: picked ? (picked.model_no || '') : '',
+                            serial_no: picked ? (picked.serial_no || '') : ''
+                          });
+                        }}
+                      >
+                        <option value="">+ Create new {assetData.asset_type.toLowerCase()}</option>
+                        {matching.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.model_no || 'No model'} {a.serial_no ? `— SN: ${a.serial_no}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      {matching.length === 0 && (
+                        <p className="text-[11px] text-slate-500 mt-1">No {assetData.asset_type.toLowerCase()} in inventory — a new one will be created.</p>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 uppercase mb-1.5">Model / Details</label>
                   <input
                     type="text"
                     placeholder="e.g. Dell Latitude 5420"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                    disabled={!!assetData.selected_asset_id}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none disabled:opacity-60"
                     value={assetData.model_no}
                     onChange={(e) => setAssetData({ ...assetData, model_no: e.target.value })}
                   />
@@ -442,7 +606,8 @@ export default function EmployeeManagement() {
                   <input
                     type="text"
                     placeholder="S/N: ABC-12345"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none"
+                    disabled={!!assetData.selected_asset_id}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:ring-2 focus:ring-primary-500 outline-none disabled:opacity-60"
                     value={assetData.serial_no}
                     onChange={(e) => setAssetData({ ...assetData, serial_no: e.target.value })}
                   />

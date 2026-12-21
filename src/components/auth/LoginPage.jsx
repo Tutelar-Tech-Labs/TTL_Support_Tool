@@ -205,9 +205,8 @@ export default function LoginPage() {
         localStorage.setItem("user", JSON.stringify(data.user));
         loadUser();
 
-        if (data.user.role === "admin") navigate("/admin/dashboard");
-        else if (data.user.role === "sales") navigate("/sales/create");
-        else navigate("/engineer/dashboard");
+        if (data.user.role === "sales") navigate("/sales/create");
+        else navigate("/dashboard");
       } else {
         toast.error(data.message || "Login failed");
       }

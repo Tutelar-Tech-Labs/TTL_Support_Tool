@@ -7,6 +7,7 @@ import { Ticket, Clock, CheckCircle, AlertTriangle, RotateCcw } from "lucide-rea
 import { StatsCard } from "../common/StatsCard";
 import { TicketsTable } from "../tickets/TicketsTable";
 import { useTheme } from "../../context/ThemeContext";
+import { isPersonalTicket } from "../../utils/ticketType";
 import {
   PieChart,
   Pie,
@@ -55,7 +56,7 @@ const getUniqueFilterValues = (arr) => {
   return unique.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
 };
 
-export default function EngineerDashboard() {
+export default function EngineerDashboard({ embedded = false }) {
   const navigate = useNavigate();
   const { theme } = useTheme();
   const [tickets, setTickets] = useState([]);
@@ -66,19 +67,24 @@ export default function EngineerDashboard() {
   const [filterProduct, setFilterProduct] = useState(() => sessionStorage.getItem('eng_filterProduct') || 'All');
   const [filterStatus, setFilterStatus] = useState(() => sessionStorage.getItem('eng_filterStatus') || 'All');
   const [excludeStatus, setExcludeStatus] = useState(() => sessionStorage.getItem('eng_excludeStatus') === 'true');
+  const [filterType, setFilterType] = useState(() => sessionStorage.getItem('eng_filterType') || 'All');
   const [filterStartDate, setFilterStartDate] = useState(() => sessionStorage.getItem('eng_filterStartDate') || '');
   const [filterEndDate, setFilterEndDate] = useState(() => sessionStorage.getItem('eng_filterEndDate') || '');
   const [searchTicketId, setSearchTicketId] = useState(() => sessionStorage.getItem('eng_searchTicketId') || '');
+  // Filter for the "Other Tickets" section — lets you narrow it down to one engineer's tickets by name
+  const [filterOtherEngineer, setFilterOtherEngineer] = useState(() => sessionStorage.getItem('eng_filterOtherEngineer') || 'All');
 
   useEffect(() => {
     sessionStorage.setItem('eng_filterCustomer', filterCustomer);
     sessionStorage.setItem('eng_filterProduct', filterProduct);
     sessionStorage.setItem('eng_filterStatus', filterStatus);
     sessionStorage.setItem('eng_excludeStatus', excludeStatus ? 'true' : 'false');
+    sessionStorage.setItem('eng_filterType', filterType);
     sessionStorage.setItem('eng_filterStartDate', filterStartDate);
     sessionStorage.setItem('eng_filterEndDate', filterEndDate);
     sessionStorage.setItem('eng_searchTicketId', searchTicketId);
-  }, [filterCustomer, filterProduct, filterStatus, excludeStatus, filterStartDate, filterEndDate, searchTicketId]);
+    sessionStorage.setItem('eng_filterOtherEngineer', filterOtherEngineer);
+  }, [filterCustomer, filterProduct, filterStatus, excludeStatus, filterType, filterStartDate, filterEndDate, searchTicketId, filterOtherEngineer]);
 
   const [registeredCustomers, setRegisteredCustomers] = useState([]);
 
@@ -94,7 +100,8 @@ export default function EngineerDashboard() {
         const mappedTickets = data.map(t => ({
           ...t,
           openDate: t.open_date ? new Date(t.open_date).toLocaleDateString('en-CA') : '',
-          assignedEngineer: t.assigned_engineer
+          assignedEngineer: t.assigned_engineer,
+          escalatedEngineer: t.escalated_engineer
         }));
         setTickets(mappedTickets);
       } catch (error) {
@@ -189,6 +196,7 @@ export default function EngineerDashboard() {
     setFilterProduct('All');
     setFilterStatus('All');
     setExcludeStatus(false);
+    setFilterType('All');
     setFilterStartDate('');
     setFilterEndDate('');
     setSearchTicketId('');
@@ -196,19 +204,25 @@ export default function EngineerDashboard() {
   };
 
   const userName = localStorage.getItem("userName");
-  const myTickets = tickets.filter(t => t.assignedEngineer === userName);
-  const otherTickets = tickets.filter(t => t.assignedEngineer !== userName);
+  const isMine = (t) => t.assignedEngineer === userName || t.escalatedEngineer === userName;
+  const myTickets = tickets.filter(isMine);
+  // Other engineers' Personal tickets never belong in "Other Tickets" — no override here.
+  const otherTickets = tickets.filter(t => !isMine(t) && !isPersonalTicket(t));
 
   // Unique lists for filter dropdowns (combining registered & ticket customers)
   const uniqueCustomers = ['All', ...getUniqueFilterValues([...registeredCustomers, ...tickets.map(t => t.customer)])];
   const uniqueProducts = ['All', ...getUniqueFilterValues(tickets.map(t => t.product))];
   const uniqueStatuses = ['All', 'Open', 'In Progress', 'Pending Customer', 'Pending TAC', 'Closed'];
+  const uniqueTypes = ['All', ...getUniqueFilterValues(myTickets.map(t => t.ticket_type))];
+  const uniqueOtherEngineers = ['All', ...getUniqueFilterValues(otherTickets.map(t => t.assignedEngineer))];
 
-  // Apply filter to my tickets
+  // Apply filter to my tickets. Personal tickets stay hidden from this list by
+  // default — they surface only when the Type filter asks for "Personal" or a
+  // direct ticket ID search finds one.
   const filteredMyTickets = myTickets.filter(t => {
-    const matchCustomer = filterCustomer === 'All' || 
+    const matchCustomer = filterCustomer === 'All' ||
       (t.customer && formatFilterName(t.customer).toLowerCase() === filterCustomer.toLowerCase());
-    const matchProduct = filterProduct === 'All' || 
+    const matchProduct = filterProduct === 'All' ||
       (t.product && formatFilterName(t.product).toLowerCase() === filterProduct.toLowerCase());
     let matchStatus = true;
     if (filterStatus !== 'All') {
@@ -219,6 +233,8 @@ export default function EngineerDashboard() {
         (filterStatus === 'Pending TAC' && (statusLower === 'pending with palo alto tac' || statusLower === 'pending tac'));
       matchStatus = excludeStatus ? !isSameStatus : isSameStatus;
     }
+    const matchType = filterType === 'All' ||
+      (t.ticket_type && formatFilterName(t.ticket_type).toLowerCase() === filterType.toLowerCase());
     const s = searchTicketId.trim().toLowerCase();
     const matchSearch = s === '' || (String(t.ticket_number || '').toLowerCase().includes(s)) || String(t.id).includes(s);
     let matchDate = true;
@@ -229,25 +245,39 @@ export default function EngineerDashboard() {
       end.setHours(23, 59, 59, 999);
       matchDate = ticketDate >= start && ticketDate <= end;
     }
-    return matchCustomer && matchProduct && matchStatus && matchDate && matchSearch;
+
+    if (isPersonalTicket(t)) {
+      const explicitlyRequested = filterType.toLowerCase() === 'personal' || (s !== '' && matchSearch);
+      if (!explicitlyRequested) return false;
+    }
+
+    return matchCustomer && matchProduct && matchStatus && matchType && matchDate && matchSearch;
   });
 
-  // Filter tickets that are either assigned to the user or have access granted
+  // Apply the engineer-name filter to the "Other Tickets" list
+  const filteredOtherTickets = otherTickets.filter(t => {
+    if (filterOtherEngineer === 'All') return true;
+    return t.assignedEngineer && formatFilterName(t.assignedEngineer).toLowerCase() === filterOtherEngineer.toLowerCase();
+  });
+
+  // Filter tickets that are either assigned/escalated to the user or have access granted
   const accessibleTickets = tickets.filter(t => {
-    const isAssigned = t.assignedEngineer === userName;
     const access = myApprovals[t.id];
     const hasAccess = access === 1 || access === true;
-    return isAssigned || hasAccess;
+    return isMine(t) || hasAccess;
   });
 
+  // Dashboard stats/charts always exclude Personal tickets, regardless of filters.
+  const dashboardTickets = accessibleTickets.filter(t => !isPersonalTicket(t));
+
   const stats = {
-    total: accessibleTickets.length,
-    open: accessibleTickets.filter(t => t.status === 'Open').length,
-    closed: accessibleTickets.filter(t => t.status === 'Closed').length,
-    critical: accessibleTickets.filter(t => t.severity === 'Critical').length,
-    high: accessibleTickets.filter(t => t.severity === 'High').length,
-    medium: accessibleTickets.filter(t => t.severity === 'Medium').length,
-    low: accessibleTickets.filter(t => t.severity === 'Low').length,
+    total: dashboardTickets.length,
+    open: dashboardTickets.filter(t => t.status === 'Open').length,
+    closed: dashboardTickets.filter(t => t.status === 'Closed').length,
+    critical: dashboardTickets.filter(t => t.severity === 'Critical').length,
+    high: dashboardTickets.filter(t => t.severity === 'High').length,
+    medium: dashboardTickets.filter(t => t.severity === 'Medium').length,
+    low: dashboardTickets.filter(t => t.severity === 'Low').length,
   };
 
   const severityData = [
@@ -259,7 +289,7 @@ export default function EngineerDashboard() {
 
   const statusData = [
     { name: "Open", value: stats.open, color: "#3b82f6" },
-    { name: "In Progress", value: tickets.filter(t => t.status === 'In Progress').length, color: "#a855f7" },
+    { name: "In Progress", value: dashboardTickets.filter(t => t.status === 'In Progress').length, color: "#a855f7" },
     { name: "Closed", value: stats.closed, color: "#6b7280" },
   ];
 
@@ -267,8 +297,7 @@ export default function EngineerDashboard() {
   const chartGridColor = theme === 'dark' ? '#334155' : '#e2e8f0'; // slate-700 : slate-200
   const tooltipStyle = theme === 'dark' ? { backgroundColor: '#053c57', borderColor: '#053c57', color: '#fff' } : {};
 
-  return (
-    <EngineerLayout>
+  const content = (
       <div className="p-8 max-w-[1400px] mx-auto">
         <DashboardHeader 
           title="Engineer Dashboard" 
@@ -419,6 +448,16 @@ export default function EngineerDashboard() {
                     </label>
                   )}
                 </div>
+                <select
+                  value={filterType}
+                  onChange={(e) => setFilterType(e.target.value)}
+                  className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white"
+                >
+                  <option value="All">All Types</option>
+                  {uniqueTypes.filter(ty => ty !== 'All').map(ty => (
+                    <option key={ty} value={ty}>{ty}</option>
+                  ))}
+                </select>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 <input
@@ -460,11 +499,25 @@ export default function EngineerDashboard() {
         </div>
 
         <div className="mb-8">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">
-            Other Tickets
-          </h2>
+          <div className="flex items-center justify-between mb-4 gap-4 flex-wrap">
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+              Other Tickets
+            </h2>
+            <div className="flex items-center gap-2">
+              <select
+                value={filterOtherEngineer}
+                onChange={(e) => setFilterOtherEngineer(e.target.value)}
+                className="text-sm border-gray-300 dark:border-slate-700 rounded-md shadow-sm focus:border-primary-500 focus:ring-primary-500 dark:bg-servicenow-dark dark:text-white"
+              >
+                <option value="All">All Engineers</option>
+                {uniqueOtherEngineers.filter(e => e !== 'All').map(e => (
+                  <option key={e} value={e}>{e}</option>
+                ))}
+              </select>
+            </div>
+          </div>
           <TicketsTable
-            tickets={otherTickets}
+            tickets={filteredOtherTickets}
             onTicketClick={(ticketId) => {
                const access = myApprovals[ticketId];
                if (access === 1 || access === true) navigate(`/tickets/${ticketId}`);
@@ -475,6 +528,7 @@ export default function EngineerDashboard() {
           />
         </div>
       </div>
-    </EngineerLayout>
   );
+
+  return embedded ? content : <EngineerLayout>{content}</EngineerLayout>;
 }

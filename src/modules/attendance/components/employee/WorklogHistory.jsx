@@ -16,6 +16,27 @@ const WorklogHistory = ({ refreshTrigger }) => {
   const [selectedMonth, setSelectedMonth] = useState(new Date());
   const [editingLog, setEditingLog] = useState(null);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [customers, setCustomers] = useState([]);
+  const [tickets, setTickets] = useState([]);
+
+  useEffect(() => {
+    const apiUrl = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:5000`;
+    const token = localStorage.getItem('token');
+    const userName = localStorage.getItem('userName');
+
+    fetch(`${apiUrl}/api/customers`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setCustomers(Array.isArray(data) ? data : (data.customers || [])))
+      .catch((err) => console.error("Failed to fetch customer list for worklog history:", err));
+
+    fetch(`${apiUrl}/api/tickets/dashboard`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : (data.tickets || []);
+        setTickets(list.filter((t) => t.assigned_engineer === userName));
+      })
+      .catch((err) => console.error("Failed to fetch ticket list for worklog history:", err));
+  }, []);
 
   useEffect(() => {
     loadWorklogs();
@@ -237,22 +258,38 @@ const WorklogHistory = ({ refreshTrigger }) => {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="label-premium">Customer</label>
-                  <input
-                    type="text"
+                  <label className="label-premium">Customer <span className="text-gray-400 font-normal">(Optional)</span></label>
+                  <select
                     className="input-premium"
                     value={editingLog.customerName || ''}
                     onChange={(e) => setEditingLog({ ...editingLog, customerName: e.target.value })}
-                  />
+                  >
+                    <option value="">— Select customer —</option>
+                    {editingLog.customerName && !customers.some((c) => c.name === editingLog.customerName) && (
+                      <option value={editingLog.customerName}>{editingLog.customerName}</option>
+                    )}
+                    {customers.map((c) => (
+                      <option key={c.id || c.name} value={c.name}>{c.name}</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
-                  <label className="label-premium">Ticket ID</label>
-                  <input
-                    type="text"
+                  <label className="label-premium">Ticket ID <span className="text-gray-400 font-normal">(Optional)</span></label>
+                  <select
                     className="input-premium"
                     value={editingLog.ticketId || ''}
                     onChange={(e) => setEditingLog({ ...editingLog, ticketId: e.target.value })}
-                  />
+                  >
+                    <option value="">— Select ticket —</option>
+                    {editingLog.ticketId && !tickets.some((t) => t.ticket_number === editingLog.ticketId) && (
+                      <option value={editingLog.ticketId}>{editingLog.ticketId}</option>
+                    )}
+                    {tickets.map((t) => (
+                      <option key={t.id} value={t.ticket_number}>
+                        {t.ticket_number}{t.customer ? ` — ${t.customer}` : ''}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

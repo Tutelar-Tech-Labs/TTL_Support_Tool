@@ -10,6 +10,8 @@ import salesRoutes from "./routes/salesRoutes.js";
 import salesApprovalRoutes from "./routes/salesApprovalRoutes.js";
 import reimbursementRoutes from "./routes/reimbursementRoutes.js";
 import pmRoutes from "./routes/pmRoutes.js";
+import projectTrackerRoutes from "./routes/projectTrackerRoutes.js";
+import feedbackRoutes from "./routes/feedbackRoutes.js";
 
 import connectMongoDB from "./config/mongo.js";
 import mongoRoutes from "./routes/mongoRoutes.js";
@@ -78,6 +80,8 @@ app.use("/api/customers", customerRoutes);
 app.use("/api/assets", assetRoutes);
 app.use("/api", mongoRoutes); // Mount attendance routes
 app.use("/api/pm", pmRoutes); // Project Management module
+app.use("/api/project-tracker", projectTrackerRoutes); // Project & POC Tracker (templates)
+app.use("/api/feedback", feedbackRoutes); // Customer feedback compliance tracking
 
 
 // Fallback for SPA: Redirect all non-API/non-static routes to index.html

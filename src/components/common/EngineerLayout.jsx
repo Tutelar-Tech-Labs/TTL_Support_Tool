@@ -13,7 +13,11 @@ export default function EngineerLayout({ children }) {
 
   const getCurrentPage = () => {
     const path = location.pathname;
-    if (path === '/engineer/dashboard') return 'engineer-dashboard';
+    const tab = new URLSearchParams(location.search).get('tab');
+    if (path === '/dashboard') return 'dashboard';
+    if (path.startsWith('/engineer/projects') || path.startsWith('/engineer/pocs') || path.startsWith('/engineer/project-templates') || path.startsWith('/engineer/project-guidelines')) return 'projects-poc';
+    if ((path === '/engineer/dashboard' || path === '/engineer/central') && tab === 'projects') return 'projects-poc';
+    if (path === '/engineer/dashboard' || path === '/engineer/central' || path === '/admin/dashboard') return 'engineer-dashboard';
     if (path === '/sales/dashboard') return 'sales-dashboard';
     if (path === '/sales/create') return 'create-opportunity';
     if (path.startsWith('/sales/')) return 'create-opportunity'; // For editing too
@@ -43,8 +47,14 @@ export default function EngineerLayout({ children }) {
 
   const handleNavigate = (page) => {
     switch (page) {
+      case 'dashboard':
+        navigate('/dashboard');
+        break;
       case 'engineer-dashboard':
         navigate('/engineer/dashboard');
+        break;
+      case 'projects-poc':
+        navigate('/engineer/projects-pocs');
         break;
       case 'profile':
         navigate('/engineer/dashboard/profile');

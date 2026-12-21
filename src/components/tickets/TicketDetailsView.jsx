@@ -7,6 +7,8 @@ import {
   StickyNote, CheckCircle, MessageSquare, Power, Trophy
 } from "lucide-react";
 import EngineerLayout from "../common/EngineerLayout";
+import TicketSubtasks from "./TicketSubtasks";
+import TicketAssociations from "./TicketAssociations";
 import TimeInput from '../common/TimeInput';
 import { getTimestamp, formatDuration } from "../../utils/time";
 import { employeeAPI } from "../../modules/attendance/api/employee";
@@ -20,6 +22,7 @@ export default function TicketDetailsView() {
 
   const [isEditing, setIsEditing] = useState(false);
   const [showTransferDropdown, setShowTransferDropdown] = useState(false);
+  const [showEscalateDropdown, setShowEscalateDropdown] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedFile, setSelectedFile] = useState(null);
   const userRole = localStorage.getItem("userRole") || "engineer";
@@ -89,6 +92,7 @@ export default function TicketDetailsView() {
           technologyDomain: t.technology_domain,
           customerName: t.customer_name,
           customerId: t.customer_serial_no, // Using serial no as ID for now
+          customerDbId: t.customer_id ?? null, // Real FK to customers.id, when present
           contactName: t.contact_name,
           phone: t.contact_phone,
           email: t.contact_email,
@@ -98,6 +102,9 @@ export default function TicketDetailsView() {
           // Live phone/email from users table JOIN (always up-to-date)
           liveEngineerPhone: t.assigned_engineer_phone || null,
           liveEngineerEmail: t.assigned_engineer_email || null,
+          escalatedEngineer: t.escalated_engineer || null,
+          escalatedEngineerPhone: t.escalated_engineer_phone || null,
+          escalatedEngineerEmail: t.escalated_engineer_email || null,
           issueSubject: t.issue_subject,
           issueDescription: t.issue_description,
           oemTacInvolved: t.oem_tac_involved,
@@ -110,6 +117,7 @@ export default function TicketDetailsView() {
           closeDate: t.close_date,
           timeline: timelineData,
           attachments: data.attachments || [],
+          subtasks: data.subtasks || [],
           createdByName: t.created_by_name
         });
         setInitialStatus(t.status);
@@ -805,6 +813,51 @@ export default function TicketDetailsView() {
     }
   };
 
+  const handleEscalate = async (engineer) => {
+    try {
+      const token = localStorage.getItem('token');
+      const resp = await fetch(`${API_URL}/api/tickets/${ticket.id}/escalate`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ escalated_engineer: engineer, userName: currentUserName })
+      });
+
+      if (resp.ok) {
+        toast.success(`Escalated to ${engineer}`);
+        setShowEscalateDropdown(false);
+        await fetchTicketDetails();
+      } else {
+        const data = await resp.json().catch(() => ({}));
+        toast.error(data.message || "Failed to escalate ticket");
+      }
+    } catch (e) {
+      console.error("Error escalating ticket:", e);
+      toast.error("Error escalating ticket");
+    }
+  };
+
+  const handleRemoveEscalation = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const resp = await fetch(`${API_URL}/api/tickets/${ticket.id}/escalate`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ escalated_engineer: null, userName: currentUserName })
+      });
+
+      if (resp.ok) {
+        toast.success("Escalation removed");
+        await fetchTicketDetails();
+      } else {
+        const data = await resp.json().catch(() => ({}));
+        toast.error(data.message || "Failed to remove escalation");
+      }
+    } catch (e) {
+      console.error("Error removing escalation:", e);
+      toast.error("Error removing escalation");
+    }
+  };
+
   const handleAssignEngineer = async () => {
     if (!ticket) {
       toast.error("No ticket loaded");
@@ -849,8 +902,9 @@ export default function TicketDetailsView() {
     return <div className="p-8 text-center text-red-600">Ticket not found</div>;
   }
 
-  const canEdit = userRole === "admin" || (userRole === "engineer" && ticket.assignedEngineer === currentUserName) || hasSharedAccess;
-  const canShare = userRole === "admin" || (userRole === "engineer" && ticket.assignedEngineer === currentUserName);
+  const isOwnerOrEscalated = ticket.assignedEngineer === currentUserName || ticket.escalatedEngineer === currentUserName;
+  const canEdit = userRole === "admin" || (userRole === "engineer" && isOwnerOrEscalated) || hasSharedAccess;
+  const canShare = userRole === "admin" || (userRole === "engineer" && isOwnerOrEscalated);
 
   // Priority: currentEngineer (allUsers) > ticket live field (guaranteed correct by backend)
   const currentEngineer = allUsers.find(e => e.name === ticket.assignedEngineer) || engineers.find(e => e.name === ticket.assignedEngineer);
@@ -860,7 +914,7 @@ export default function TicketDetailsView() {
 
   return (
     <EngineerLayout>
-      <div className="p-8 w-full" onClick={() => setShowTransferDropdown(false)}>
+      <div className="p-8 w-full" onClick={() => { setShowTransferDropdown(false); setShowEscalateDropdown(false); }}>
         <button
           onClick={() => navigate(userRole === 'admin' ? "/admin/dashboard" : "/engineer/dashboard")}
           className="flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-4 dark:text-slate-400 dark:hover:text-slate-200"
@@ -900,6 +954,43 @@ export default function TicketDetailsView() {
                         <button
                           key={engineer}
                           onClick={() => handleShare(engineer)}
+                          className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-servicenow-dark"
+                        >
+                          {engineer}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {canShare && (
+                <div className="relative">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowEscalateDropdown(!showEscalateDropdown);
+                    }}
+                    className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-servicenow-dark text-gray-700 dark:text-slate-300 border border-gray-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-servicenow"
+                  >
+                    <ArrowRightCircle className="w-4 h-4" />
+                    Escalate
+                  </button>
+
+                  {showEscalateDropdown && (
+                    <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-servicenow-light rounded-lg shadow-lg border border-gray-100 dark:border-servicenow-dark z-10 py-1">
+                      {ticket.escalatedEngineer && (
+                        <button
+                          onClick={() => { handleRemoveEscalation(); setShowEscalateDropdown(false); }}
+                          className="w-full text-left px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-gray-50 dark:hover:bg-servicenow-dark border-b border-gray-100 dark:border-servicenow-dark"
+                        >
+                          Remove escalation ({ticket.escalatedEngineer})
+                        </button>
+                      )}
+                      {availableEngineers.filter(n => n !== ticket.assignedEngineer && n !== ticket.escalatedEngineer).map((engineer) => (
+                        <button
+                          key={engineer}
+                          onClick={() => handleEscalate(engineer)}
                           className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-servicenow-dark"
                         >
                           {engineer}
@@ -1307,6 +1398,28 @@ export default function TicketDetailsView() {
               </div>
             </div>
 
+            {/* Sub-tasks Section */}
+            <TicketSubtasks
+              ticketId={ticket.id}
+              subtasks={ticket.subtasks}
+              setSubtasks={(updater) =>
+                setTicket((prev) => ({
+                  ...prev,
+                  subtasks: typeof updater === "function" ? updater(prev.subtasks) : updater,
+                }))
+              }
+              canEdit={canEdit}
+              apiUrl={API_URL}
+            />
+
+            {/* Associations Section */}
+            <TicketAssociations
+              ticketId={ticket.id}
+              customerId={ticket.customerDbId}
+              canEdit={canEdit}
+              apiUrl={API_URL}
+            />
+
             {ticket.status === 'Closed' && (
               <div className="bg-white dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-200 dark:border-servicenow-dark p-6">
                 <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
@@ -1651,6 +1764,49 @@ export default function TicketDetailsView() {
                 </div>
               </div>
             </div>
+
+            {/* Escalated Engineer (optional second engineer tracking this ticket) */}
+            {ticket.escalatedEngineer && (
+              <div className="bg-white dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-200 dark:border-servicenow-dark p-6">
+                <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+                  <ArrowRightCircle className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                  Escalated To
+                </h3>
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center text-amber-700 dark:text-amber-400 font-medium text-lg">
+                        {ticket.escalatedEngineer.split(' ').map(n => n[0]).join('')}
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                          {ticket.escalatedEngineer}
+                        </p>
+                        <p className="text-xs text-gray-500 dark:text-slate-400">
+                          Escalated Engineer
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="border-t border-gray-100 dark:border-slate-700 pt-3 mt-3">
+                    <div className="grid grid-cols-1 gap-3">
+                      <div>
+                        <p className="text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wide">
+                          Email
+                        </p>
+                        <p className="text-sm text-gray-900 dark:text-white">{ticket.escalatedEngineerEmail || "N/A"}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium text-gray-500 dark:text-slate-400 uppercase tracking-wide">
+                          Phone
+                        </p>
+                        <p className="text-sm text-gray-900 dark:text-white">{ticket.escalatedEngineerPhone || "N/A"}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="bg-white dark:bg-servicenow-light rounded-xl shadow-sm border border-gray-200 p-6 space-y-3">
               <h2 className="text-sm font-semibold text-gray-900">

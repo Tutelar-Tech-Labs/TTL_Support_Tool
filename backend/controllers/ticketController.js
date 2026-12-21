@@ -280,9 +280,10 @@ export const createTicket = async (req, res) => {
 export const getTickets = async (req, res) => {
   try {
     const [tickets] = await db.query(`
-      SELECT 
-        t.id, t.ticket_number, t.severity, t.status, t.ticket_type, t.customer_name as customer, 
+      SELECT
+        t.id, t.ticket_number, t.severity, t.status, t.ticket_type, t.customer_name as customer,
         t.customer_serial_no, t.technology_domain as product, t.open_date, t.close_date, t.updated_at, t.assigned_engineer,
+        t.escalated_engineer,
         t.issue_subject, t.issue_description, t.oem_tac_involved, t.tac_case_number,
         t.engineer_remarks, t.problem_resolution, t.reference_url, t.timeline,
         u.name as created_by_name
@@ -346,10 +347,13 @@ export const getTicketById = async (req, res) => {
     const [tickets] = await db.query(`
       SELECT t.*, u.name as created_by_name,
         eng.phone as assigned_engineer_phone,
-        eng.email as assigned_engineer_email
+        eng.email as assigned_engineer_email,
+        esc.phone as escalated_engineer_phone_live,
+        esc.email as escalated_engineer_email_live
       FROM tickets t
       LEFT JOIN users u ON t.created_by = u.id
       LEFT JOIN users eng ON eng.name = t.assigned_engineer
+      LEFT JOIN users esc ON esc.name = t.escalated_engineer
       WHERE t.id = ?
     `, [id]);
     
@@ -364,6 +368,11 @@ export const getTicketById = async (req, res) => {
       [id]
     );
 
+    const [subtasks] = await db.query(
+      "SELECT * FROM ticket_subtasks WHERE ticket_id = ? ORDER BY sequence ASC, id ASC",
+      [id]
+    );
+
     const ticket = tickets[0];
 
     // Force override stale values using JOIN data
@@ -373,6 +382,14 @@ export const getTicketById = async (req, res) => {
 
     if (ticket.assigned_engineer_email) {
       ticket.engineer_email = ticket.assigned_engineer_email;
+    }
+
+    // Keep the escalated engineer's contact info live too
+    if (ticket.escalated_engineer_phone_live) {
+      ticket.escalated_engineer_phone = ticket.escalated_engineer_phone_live;
+    }
+    if (ticket.escalated_engineer_email_live) {
+      ticket.escalated_engineer_email = ticket.escalated_engineer_email_live;
     }
 
     // Debug log removed
@@ -405,7 +422,8 @@ export const getTicketById = async (req, res) => {
 
     res.json({
       ticket,
-      attachments
+      attachments,
+      subtasks
     });
   } catch (error) {
     console.error("Get ticket error:", error);
@@ -762,5 +780,150 @@ export const transferTicket = async (req, res) => {
   } catch (error) {
     console.error("Transfer error:", error);
     res.status(500).json({ message: "Server error" });
+  }
+};
+
+// @desc    Escalate a ticket to a second engineer (or clear the escalation).
+//          Unlike the "Share" access-grant flow, the escalated engineer gets
+//          the ticket counted as their own in dashboards/lists, not just view access.
+// @route   PUT /api/tickets/:id/escalate
+// @access  Private
+export const escalateTicket = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { escalated_engineer, userName } = req.body;
+
+    const [matching] = await db.query(
+      "SELECT id, timeline, assigned_engineer FROM tickets WHERE id = ? OR ticket_number = ?",
+      [id, id]
+    );
+    if (!matching.length) {
+      return res.status(404).json({ message: "Ticket not found" });
+    }
+    const current = matching[0];
+    const actualId = current.id;
+
+    let timeline = [];
+    if (current.timeline) {
+      timeline = typeof current.timeline === 'string' ? JSON.parse(current.timeline) : current.timeline;
+    }
+
+    // Empty/falsy value clears the escalation
+    if (!escalated_engineer) {
+      timeline.push({
+        date: new Date().toISOString(),
+        event: "Escalation removed",
+        user: userName || "Admin",
+        type: "assign"
+      });
+
+      await db.query(
+        `UPDATE tickets
+         SET escalated_engineer = NULL, escalated_engineer_phone = NULL, escalated_engineer_email = NULL, timeline = ?
+         WHERE id = ?`,
+        [JSON.stringify(timeline), actualId]
+      );
+
+      return res.json({ status: "success", message: "Escalation removed" });
+    }
+
+    if (escalated_engineer === current.assigned_engineer) {
+      return res.status(400).json({ message: "This engineer is already assigned to the ticket" });
+    }
+
+    const [users] = await db.query(
+      "SELECT email, phone FROM users WHERE name = ? LIMIT 1",
+      [escalated_engineer]
+    );
+    if (!users.length) {
+      return res.status(400).json({ message: "Engineer not found" });
+    }
+
+    timeline.push({
+      date: new Date().toISOString(),
+      event: `Escalated to ${escalated_engineer}`,
+      user: userName || "Admin",
+      type: "assign"
+    });
+
+    const [updateResult] = await db.query(
+      `UPDATE tickets
+       SET escalated_engineer = ?, escalated_engineer_phone = ?, escalated_engineer_email = ?, timeline = ?
+       WHERE id = ?`,
+      [escalated_engineer, users[0].phone || "", users[0].email || "", JSON.stringify(timeline), actualId]
+    );
+
+    if (updateResult.affectedRows === 0) {
+      return res.status(400).json({ message: "Escalation update rejected: DB returned 0 rows affected." });
+    }
+
+    res.json({ status: "success", message: "Ticket escalated successfully" });
+  } catch (error) {
+    console.error("Escalate ticket error:", error);
+    res.status(500).json({ message: "Server error escalating ticket" });
+  }
+};
+
+// ─── Sub-tasks (local to a single ticket) ──────────────────────────────────
+
+export const createTicketSubtask = async (req, res) => {
+  try {
+    const { ticketId } = req.params;
+    const { title, dependency, due_date } = req.body;
+    if (!title || !title.trim()) {
+      return res.status(400).json({ message: "Sub-task title is required" });
+    }
+
+    const [[{ nextSeq }]] = await db.query(
+      "SELECT COALESCE(MAX(sequence), 0) + 1 AS nextSeq FROM ticket_subtasks WHERE ticket_id = ?",
+      [ticketId]
+    );
+
+    const [result] = await db.query(
+      "INSERT INTO ticket_subtasks (ticket_id, title, dependency, due_date, sequence) VALUES (?, ?, ?, ?, ?)",
+      [ticketId, title.trim(), dependency || null, due_date || null, nextSeq]
+    );
+
+    const [[subtask]] = await db.query("SELECT * FROM ticket_subtasks WHERE id = ?", [result.insertId]);
+    res.status(201).json(subtask);
+  } catch (error) {
+    console.error("Create ticket subtask error:", error);
+    res.status(500).json({ message: "Server error creating sub-task" });
+  }
+};
+
+export const updateTicketSubtask = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const fields = ["title", "is_done", "dependency", "due_date"];
+    const updates = [];
+    const params = [];
+    for (const f of fields) {
+      if (f in req.body) {
+        updates.push(`${f} = ?`);
+        params.push(f === "is_done" ? (req.body[f] ? 1 : 0) : (req.body[f] === "" ? null : req.body[f]));
+      }
+    }
+    if (updates.length === 0) return res.json({ message: "Nothing to update" });
+    params.push(id);
+    await db.query(`UPDATE ticket_subtasks SET ${updates.join(", ")} WHERE id = ?`, params);
+
+    const [[subtask]] = await db.query("SELECT * FROM ticket_subtasks WHERE id = ?", [id]);
+    if (!subtask) return res.status(404).json({ message: "Sub-task not found" });
+    res.json(subtask);
+  } catch (error) {
+    console.error("Update ticket subtask error:", error);
+    res.status(500).json({ message: "Server error updating sub-task" });
+  }
+};
+
+export const deleteTicketSubtask = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await db.query("DELETE FROM ticket_subtasks WHERE id = ?", [id]);
+    res.json({ message: "Sub-task deleted" });
+  } catch (error) {
+    console.error("Delete ticket subtask error:", error);
+    res.status(500).json({ message: "Server error deleting sub-task" });
   }
 };
